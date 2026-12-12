@@ -536,7 +536,9 @@
       list.unshift(item);
       writeLocal(KEYS.PAYMENTS, list);
       this._broadcast("PAYMENT_REQUESTED", item);
-      const remote = await this._remotePost("requestPaidPlan", { payment: item });
+      const clientOrigin = (typeof window !== "undefined" && window.location && window.location.href && window.location.href.startsWith("http"))
+        ? window.location.href.split("?")[0] : "";
+      const remote = await this._remotePost("requestPaidPlan", { payment: item, clientOrigin });
       return { item, remote };
     }
 
