@@ -482,7 +482,7 @@
 </nav>
 
 <script>
-const { OWNER_GOOGLE_ACCOUNT, UnifiedStorageAdapter, computeEntitlement } = window.SmartNoteCore;
+const { OWNER_GOOGLE_ACCOUNT, DEFAULT_APPS_SCRIPT_URL, UnifiedStorageAdapter, computeEntitlement } = window.SmartNoteCore;
 const adapter = new UnifiedStorageAdapter({ mode: "google_docs_apps_script" });
 let registry = adapter.getLocalRegistry();
 let adminPollTimer = null;
@@ -549,9 +549,13 @@ function openCustomModal({ title, desc, inputs = [], showCancel = true, confirmT
 
 function initAdminApp() {
   registry = adapter.getLocalRegistry();
+  if (!registry.adminConfig) registry.adminConfig = {};
+  if (!registry.adminConfig.syncServerUrl && DEFAULT_APPS_SCRIPT_URL) {
+    registry.adminConfig.syncServerUrl = DEFAULT_APPS_SCRIPT_URL;
+  }
   adapter.configure({
     mode: registry.adminConfig?.adapterMode || "google_docs_apps_script",
-    serverUrl: registry.adminConfig?.syncServerUrl || "",
+    serverUrl: registry.adminConfig?.syncServerUrl || DEFAULT_APPS_SCRIPT_URL || "",
     apiBaseUrl: registry.adminConfig?.cloudApiBaseUrl || ""
   });
 

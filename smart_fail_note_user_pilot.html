@@ -767,7 +767,7 @@
 const USER_SESSION_KEY = "smart_fail_pilot_user_session_v09";
 const CUR = window.SmartNoteCurriculum;
 const {
-  OWNER_GOOGLE_ACCOUNT, UnifiedStorageAdapter, computeEntitlement,
+  OWNER_GOOGLE_ACCOUNT, DEFAULT_APPS_SCRIPT_URL, UnifiedStorageAdapter, computeEntitlement,
   computeContributionGate, estimateGradeFromScore, sha256Hex, compressImageDataUrl
 } = window.SmartNoteCore;
 const adapter = new UnifiedStorageAdapter({ mode: "google_docs_apps_script" });
@@ -799,7 +799,7 @@ let userSession = {
   grade: "", subject: "", books: {},
   status: "unregistered", planTier: "pending", trialStartAt: "", trialEndAt: "", paidUntil: "",
   driveStorageConsent: false, contributedNotesCount: 0, contributedExamsCount: 0,
-  noteDocUrl: "", joinedAt: "", tokenActivated: false, syncServerUrl: "", localGeminiKey: ""
+  noteDocUrl: "", joinedAt: "", tokenActivated: false, syncServerUrl: DEFAULT_APPS_SCRIPT_URL || "", localGeminiKey: ""
 };
 
 let userData = { notes: [], ownTwins: [], solveLogs: [], examScores: [] };
@@ -840,6 +840,9 @@ function initUserApp() {
     const saved = localStorage.getItem(USER_SESSION_KEY);
     if (saved) userSession = { ...userSession, ...JSON.parse(saved) };
   } catch (e) {}
+  if (!userSession.syncServerUrl && DEFAULT_APPS_SCRIPT_URL) {
+    userSession.syncServerUrl = DEFAULT_APPS_SCRIPT_URL;
+  }
 
   try {
     const srv = new URLSearchParams(window.location.search || "").get("server");
