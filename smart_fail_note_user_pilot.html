@@ -964,7 +964,8 @@ async function submitUserAccessRequest() {
     sido, sigungu: document.getElementById("reqSigungu").value || "",
     level, schoolName, schoolCode: gateSelectedSchoolMeta.code, officeCode: gateSelectedSchoolMeta.officeCode, schoolHomepage: gateSelectedSchoolMeta.homepage,
     grade, books, inviteCode: document.getElementById("reqInviteCode").value.trim(),
-    driveStorageConsent: true, consentAgreedAt: new Date().toISOString()
+    driveStorageConsent: true, consentAgreedAt: new Date().toISOString(),
+    clientOrigin: window.location.href.startsWith("http") ? window.location.href.split("?")[0] : ""
   });
 
   if (remote && remote.code === "CONSENT_REQUIRED") { notifyUser(remote.error, "error"); return; }

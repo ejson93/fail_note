@@ -142,6 +142,19 @@
     nav.bottom-nav button.active { color: var(--primary); font-weight: 800; }
     nav.bottom-nav button span.ico { font-size: 17px; }
 
+    .live-alert-banner {
+      display: none; background: linear-gradient(135deg, #fffbeb, #fef3c7);
+      border: 2px solid #f59e0b; border-radius: 14px; padding: 13px 15px; margin-bottom: 14px;
+      box-shadow: 0 8px 20px rgba(217, 119, 6, 0.16); animation: pulseBorder 1.8s ease-in-out infinite;
+    }
+    .live-alert-banner.show { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    @keyframes pulseBorder { 0%, 100% { border-color: #f59e0b; } 50% { border-color: #ef4444; } }
+    .notify-pill {
+      background: rgba(255,255,255,0.2); border: 1px solid rgba(255,255,255,0.4); color: #fff;
+      padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 800; cursor: pointer;
+    }
+    .notify-pill.on { background: #10b981; border-color: #34d399; }
+
     #toastBox {
       position: fixed; top: 76px; left: 50%; transform: translateX(-50%);
       z-index: 130; width: 92%; max-width: 460px; display: flex; flex-direction: column; gap: 8px; pointer-events: none;
@@ -171,6 +184,7 @@
   <div class="header-top">
     <div class="app-title">🛡️ [관리자 v09] ejson93@gmail.com Google Docs · 교육과정 통제 센터</div>
     <div class="header-actions">
+      <button type="button" class="notify-pill" id="webNotifyToggleBtn" onclick="enableBrowserNotifications(true)">🔕 웹알림 켜기</button>
       <span class="admin-pill">ADMIN</span>
       <span class="alert-pill" id="headerPendingBadge" onclick="switchTab('admin'); switchAdminSub('members')">승인대기 0</span>
       <span class="pay-pill" id="headerPaymentBadge" onclick="switchTab('admin'); switchAdminSub('payments')">입금대기 0</span>
@@ -225,6 +239,15 @@
 </div>
 
 <main>
+  <!-- 실시간 새 승인/입금 요청 도착 알림 배너 (모든 탭 상단 표시) -->
+  <div id="liveAlertBanner" class="live-alert-banner">
+    <div style="flex:1; min-width:220px;">
+      <div id="liveAlertTitle" style="font-size:14px; font-weight:800; color:#92400e;">🔔 새 승인 요청이 도착했습니다!</div>
+      <div id="liveAlertDesc" style="font-size:12.5px; color:#78350f; margin-top:2px;"></div>
+    </div>
+    <div id="liveAlertActions" style="display:flex; gap:6px; flex-wrap:wrap;"></div>
+  </div>
+
   <!-- =========================================================
        탭 1: 회원 승인 · 30일 맛보기 · 유료 입금확인 통제
   ========================================================= -->
@@ -298,6 +321,19 @@
           <button type="button" class="btn btn-primary btn-sm" style="width:100%;" onclick="copyServerConnectCode()">🔗 학생 연결코드(SERVER)</button>
           <button type="button" class="btn btn-ai btn-sm" style="width:100%;" onclick="copyStudentShareLink()">🌐 학생 접속 링크 복사</button>
           <button type="button" class="btn btn-success btn-sm" style="width:100%;" onclick="pollRemoteNow(true)">🔄 연결 테스트·동기화</button>
+        </div>
+      </div>
+
+      <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:12px; padding:12px; margin-bottom:12px;">
+        <div style="font-size:13px; font-weight:800; color:#1e40af; margin-bottom:6px;">🔔 승인 요청 실시간 웹 · 이메일 알림 설정</div>
+        <div style="font-size:12px; color:#1e3a8a; line-height:1.55; margin-bottom:8px;">
+          학생이 승인 요청(또는 유료 입금 신청)을 보내면 <strong>① 관리자 웹(상단 배너·알림음·PC/모바일 브라우저 푸시)</strong>과 <strong>② 운영자 이메일</strong>로 메시지가 즉시 발송됩니다.
+        </div>
+        <label style="color:#1e40af;">승인 요청 수신 이메일 주소 (기본: ejson93@gmail.com)</label>
+        <input type="email" id="adminNotifyEmailInput" placeholder="ejson93@gmail.com" onchange="saveDriveConfig()" style="background:#fff;" />
+        <div class="grid-2">
+          <button type="button" class="btn btn-primary btn-sm" style="width:100%;" onclick="enableBrowserNotifications(true)">🔔 브라우저 웹 푸시 켜기/테스트</button>
+          <button type="button" class="btn btn-ai btn-sm" style="width:100%;" onclick="sendTestEmailNotification()">📧 내 메일로 테스트 발송</button>
         </div>
       </div>
 
@@ -489,6 +525,183 @@ let adminPollTimer = null;
 let adminWriteInFlight = 0;
 let adminLastWriteAt = 0;
 let isAdminPolling = false;
+let knownPendingMemberIds = new Set();
+let knownPendingPaymentIds = new Set();
+let hasNotifyBaseline = false;
+
+function playNotifyChime() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+    [880, 1174.66].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, now + idx * 0.14);
+      gain.gain.setValueAtTime(0.001, now + idx * 0.14);
+      gain.gain.exponentialRampToValueAtTime(0.14, now + idx * 0.14 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.14 + 0.25);
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start(now + idx * 0.14);
+      osc.stop(now + idx * 0.14 + 0.26);
+    });
+  } catch (e) {}
+}
+
+function updateWebNotifyButtonUI() {
+  const btn = document.getElementById("webNotifyToggleBtn");
+  if (!btn) return;
+  if (!("Notification" in window)) {
+    btn.textContent = "🔔 웹배너 ON";
+    btn.classList.add("on");
+    return;
+  }
+  if (Notification.permission === "granted") {
+    btn.textContent = "🔔 웹알림 ON";
+    btn.classList.add("on");
+  } else if (Notification.permission === "denied") {
+    btn.textContent = "🔕 권한차단됨";
+    btn.classList.remove("on");
+  } else {
+    btn.textContent = "🔕 웹알림 켜기";
+    btn.classList.remove("on");
+  }
+}
+
+async function enableBrowserNotifications(showTest = false) {
+  playNotifyChime();
+  if (!("Notification" in window)) {
+    notifyUser("이 브라우저는 OS 푸시를 지원하지 않지만, 웹 상단 실시간 배너와 알림음은 정상 작동합니다.", "info");
+    return;
+  }
+  let perm = Notification.permission;
+  if (perm === "default") {
+    try { perm = await Notification.requestPermission(); } catch (e) {}
+  }
+  updateWebNotifyButtonUI();
+  if (perm === "granted") {
+    if (showTest) {
+      try {
+        const n = new Notification("🔔 스마트 오답노트 관리자 웹 알림 연결됨", {
+          body: "학생 승인 요청이 도착하면 다른 탭/창에 있어도 즉시 알려드립니다.",
+          tag: "smartnote-admin-test"
+        });
+        n.onclick = () => { window.focus(); n.close(); };
+      } catch (e) {}
+      notifyUser("🔔 브라우저 웹 푸시 알림이 활성화되었습니다!", "success");
+    }
+  } else {
+    notifyUser("브라우저 알림 권한이 허용되지 않았습니다. 주소창 왼쪽 자물쇠 아이콘에서 알림을 [허용]해 주세요. (웹 상단 배너 알림은 계속 표시됩니다.)", "info");
+  }
+}
+
+function showLiveAlertBanner(title, desc, quickMemberId = "", goSub = "members") {
+  const banner = document.getElementById("liveAlertBanner");
+  if (!banner) return;
+  document.getElementById("liveAlertTitle").textContent = title;
+  document.getElementById("liveAlertDesc").textContent = desc;
+  const actions = document.getElementById("liveAlertActions");
+  actions.innerHTML =
+    (quickMemberId ? `<button type="button" class="btn btn-success btn-sm" onclick="approveMember('${quickMemberId}'); dismissLiveAlertBanner();">✅ 바로 30일 승인</button>` : "") +
+    `<button type="button" class="btn btn-primary btn-sm" onclick="switchTab('admin'); switchAdminSub('${goSub}'); dismissLiveAlertBanner();">👀 목록 보기</button>` +
+    `<button type="button" class="btn btn-outline btn-sm" onclick="dismissLiveAlertBanner()">✕</button>`;
+  banner.classList.add("show");
+}
+
+function dismissLiveAlertBanner() {
+  const banner = document.getElementById("liveAlertBanner");
+  if (banner) banner.classList.remove("show");
+}
+
+function triggerAdminWebAlert(kind, item) {
+  playNotifyChime();
+  if (kind === "approval") {
+    const title = "🔔 새 학생 승인 요청 도착!";
+    const desc = `${item.name || "학생"} (${item.schoolName || "-"} ${item.grade || ""}) · ${item.email || ""} · 회원번호 ${item.memberId}`;
+    notifyUser(`${title}\n${desc}`, "info");
+    showLiveAlertBanner(title, desc, item.memberId, "members");
+    if ("Notification" in window && Notification.permission === "granted") {
+      try {
+        const n = new Notification(title, { body: desc + "\n클릭해서 관리자 웹에서 바로 승인하세요.", tag: "req-" + item.memberId });
+        n.onclick = () => { window.focus(); switchTab("admin"); switchAdminSub("members"); n.close(); };
+      } catch (e) {}
+    }
+  } else if (kind === "payment") {
+    const title = "💳 유료 전환 입금 확인 요청 도착!";
+    const desc = `입금자 ${item.depositorName || "-"} (${item.memberName || item.memberId}) · ${item.planMonths || 1}개월 (${Number(item.amount || 0).toLocaleString()}원)`;
+    notifyUser(`${title}\n${desc}`, "info");
+    showLiveAlertBanner(title, desc, "", "payments");
+    if ("Notification" in window && Notification.permission === "granted") {
+      try {
+        const n = new Notification(title, { body: desc, tag: "pay-" + item.id });
+        n.onclick = () => { window.focus(); switchTab("admin"); switchAdminSub("payments"); n.close(); };
+      } catch (e) {}
+    }
+  }
+}
+
+function checkForNewIncomingRequests(isInitialLoad = false) {
+  const pendingMembers = (registry.members || []).filter(m => m.status === "pending");
+  const pendingPayments = (adapter.getLocalPayments() || []).filter(p => p.status === "pending");
+
+  if (!hasNotifyBaseline || isInitialLoad) {
+    knownPendingMemberIds = new Set(pendingMembers.map(m => m.memberId));
+    knownPendingPaymentIds = new Set(pendingPayments.map(p => p.id));
+    hasNotifyBaseline = true;
+    // 페이지 열었을 때 이미 대기 중인 승인 요청이 있다면 상단 배너로 한 번 안내
+    if (pendingMembers.length > 0) {
+      const latest = pendingMembers[0];
+      showLiveAlertBanner(
+        `🔔 현재 승인 대기 요청 ${pendingMembers.length}건이 있습니다`,
+        `최근 요청: ${latest.name} (${latest.schoolName || "-"} ${latest.grade || ""}) · ${latest.memberId}`,
+        latest.memberId,
+        "members"
+      );
+    }
+    return;
+  }
+
+  pendingMembers.forEach(m => {
+    if (!knownPendingMemberIds.has(m.memberId)) {
+      knownPendingMemberIds.add(m.memberId);
+      triggerAdminWebAlert("approval", m);
+    }
+  });
+  pendingPayments.forEach(p => {
+    if (!knownPendingPaymentIds.has(p.id)) {
+      knownPendingPaymentIds.add(p.id);
+      triggerAdminWebAlert("payment", p);
+    }
+  });
+  // 승인/처리 완료된 건은 목록에서 정리
+  const currentMemSet = new Set(pendingMembers.map(m => m.memberId));
+  knownPendingMemberIds.forEach(id => { if (!currentMemSet.has(id)) knownPendingMemberIds.delete(id); });
+  const currentPaySet = new Set(pendingPayments.map(p => p.id));
+  knownPendingPaymentIds.forEach(id => { if (!currentPaySet.has(id)) knownPendingPaymentIds.delete(id); });
+}
+
+async function sendTestEmailNotification() {
+  const url = registry.adminConfig?.syncServerUrl || "";
+  if (!url.startsWith("https://")) {
+    notifyUser("먼저 Apps Script 웹앱 URL(/exec)을 입력해 주세요.", "error");
+    return;
+  }
+  const emailVal = (document.getElementById("adminNotifyEmailInput")?.value || OWNER_GOOGLE_ACCOUNT).trim();
+  const adminWebUrl = window.location.href.startsWith("http") ? window.location.href.split("?")[0] : "";
+  adapter.configure({ serverUrl: url });
+  notifyUser(`📧 ${emailVal} 로 테스트 메일을 발송 중입니다...`, "info");
+  const res = await adapter._remotePost("testAdminEmail", { notifyEmail: emailVal, adminWebUrl });
+  if (res && res.ok) {
+    notifyUser(`✅ [${res.to || emailVal}] 로 테스트 메일이 발송되었습니다! 받은편지함을 확인하세요.`, "success");
+  } else {
+    notifyUser(
+      `⚠️ 메일 발송 실패: ${(res && res.error) || "Apps Script에 최신 Code.gs를 재배포하고 [메일 발송 권한]을 승인해 주세요."}`,
+      "error"
+    );
+  }
+}
 
 function encodeToken(prefix, obj) {
   const bytes = new TextEncoder().encode(JSON.stringify(obj));
@@ -556,6 +769,12 @@ function initAdminApp() {
   if (!registry.adminConfig.syncServerUrl && DEFAULT_APPS_SCRIPT_URL) {
     registry.adminConfig.syncServerUrl = DEFAULT_APPS_SCRIPT_URL;
   }
+  if (!registry.adminConfig.notifyEmail) {
+    registry.adminConfig.notifyEmail = OWNER_GOOGLE_ACCOUNT;
+  }
+  if (window.location.href.startsWith("http")) {
+    registry.adminConfig.adminWebUrl = window.location.href.split("?")[0];
+  }
   adapter.configure({
     mode: registry.adminConfig?.adapterMode || "google_docs_apps_script",
     serverUrl: registry.adminConfig?.syncServerUrl || DEFAULT_APPS_SCRIPT_URL || "",
@@ -566,15 +785,18 @@ function initAdminApp() {
     adapter.channel.onmessage = (ev) => {
       registry = adapter.getLocalRegistry();
       if (ev.data?.type === "USER_ACCESS_REQUEST" && ev.data.payload) {
-        notifyUser(`🔔 새 승인 요청 도착: ${ev.data.payload.name} (${ev.data.payload.schoolName})`, "info");
+        knownPendingMemberIds.add(ev.data.payload.memberId);
+        triggerAdminWebAlert("approval", ev.data.payload);
       } else if (ev.data?.type === "PAYMENT_REQUESTED" && ev.data.payload) {
-        notifyUser(`💳 유료 입금 신청 도착: ${ev.data.payload.depositorName} (${ev.data.payload.planMonths}개월)`, "info");
+        knownPendingPaymentIds.add(ev.data.payload.id);
+        triggerAdminWebAlert("payment", ev.data.payload);
       }
       renderAllAdminViews();
     };
   }
   window.addEventListener("storage", () => {
     registry = adapter.getLocalRegistry();
+    checkForNewIncomingRequests(false);
     renderAllAdminViews();
   });
 
@@ -587,9 +809,12 @@ function initAdminApp() {
     }
   }, 5000);
 
+  updateWebNotifyButtonUI();
   renderAllAdminViews();
   if (registry.adminConfig?.syncServerUrl?.startsWith("https://")) {
-    pollRemoteNow(false);
+    pollRemoteNow(false, true);
+  } else {
+    checkForNewIncomingRequests(true);
   }
 }
 
@@ -616,7 +841,7 @@ async function persistRegistry(pushRemote = true) {
   }
 }
 
-async function pollRemoteNow(showToast = false) {
+async function pollRemoteNow(showToast = false, isInitialLoad = false) {
   const url = registry.adminConfig?.syncServerUrl || "";
   if (!url.startsWith("https://")) {
     if (showToast) notifyUser("먼저 [Docs·서버] 탭에서 Apps Script 웹앱 URL(/exec)을 입력해 주세요.", "error");
@@ -626,7 +851,7 @@ async function pollRemoteNow(showToast = false) {
     if (showToast) notifyUser("/dev 테스트 주소가 아닌 '/exec' 배포 URL을 입력해 주세요.", "error");
     return;
   }
-  if (!showToast && (adminWriteInFlight > 0 || (Date.now() - adminLastWriteAt) < 8000)) return;
+  if (!showToast && !isInitialLoad && (adminWriteInFlight > 0 || (Date.now() - adminLastWriteAt) < 8000)) return;
   if (isAdminPolling && !showToast) return;
 
   isAdminPolling = true;
@@ -644,6 +869,7 @@ async function pollRemoteNow(showToast = false) {
       return;
     }
     registry = adapter.getLocalRegistry();
+    checkForNewIncomingRequests(isInitialLoad);
     renderAllAdminViews();
     if (showToast) notifyUser("🔄 Google Drive/Docs 서버와 실시간 동기화 완료!", "success");
   } finally {
@@ -666,6 +892,12 @@ function renderAllAdminViews() {
   document.getElementById("kpiPayWait").textContent = payWaitCnt;
   document.getElementById("headerPendingBadge").textContent = `승인대기 ${pendingCnt}`;
   document.getElementById("headerPaymentBadge").textContent = `입금대기 ${payWaitCnt}`;
+  const totalAlerts = pendingCnt + payWaitCnt;
+  document.title = totalAlerts > 0
+    ? `(${totalAlerts}) 🔔 승인·입금 대기 · 스마트 오답노트 관리자`
+    : "스마트 오답노트 AI — 관리자 통제 센터 v09";
+  if (totalAlerts === 0) dismissLiveAlertBanner();
+
   document.getElementById("headerMasterFolder").textContent = `📁 운영자 Drive(${OWNER_GOOGLE_ACCOUNT}): ${registry.adminConfig?.masterFolderName || "SmartNote_Master_DB"}`;
   document.getElementById("headerAdapterStatus").textContent =
     registry.adminConfig?.adapterMode === "cloud_rest_api"
@@ -673,6 +905,8 @@ function renderAllAdminViews() {
       : `현재 모드: Google Docs 무서버 (${registry.adminConfig?.syncServerUrl ? "실시간 서버 연결됨" : "로컬/토큰 대기"})`;
 
   document.getElementById("syncServerUrlInput").value = registry.adminConfig?.syncServerUrl || "";
+  const emailInput = document.getElementById("adminNotifyEmailInput");
+  if (emailInput) emailInput.value = registry.adminConfig?.notifyEmail || OWNER_GOOGLE_ACCOUNT;
   document.getElementById("adapterModeSelect").value = registry.adminConfig?.adapterMode || "google_docs_apps_script";
   document.getElementById("cloudApiBaseUrlInput").value = registry.adminConfig?.cloudApiBaseUrl || "";
   document.getElementById("bankAccountInput").value = registry.adminConfig?.bankAccountInfo || "카카오뱅크 3333-00-0000000 (예금주: 스마트오답노트)";
@@ -957,6 +1191,10 @@ function openMemberFolderModal(memberId) {
 async function saveDriveConfig() {
   registry.adminConfig = registry.adminConfig || {};
   registry.adminConfig.syncServerUrl = document.getElementById("syncServerUrlInput").value.trim();
+  registry.adminConfig.notifyEmail = (document.getElementById("adminNotifyEmailInput")?.value || OWNER_GOOGLE_ACCOUNT).trim();
+  if (window.location.href.startsWith("http")) {
+    registry.adminConfig.adminWebUrl = window.location.href.split("?")[0];
+  }
   registry.adminConfig.adapterMode = document.getElementById("adapterModeSelect").value;
   registry.adminConfig.cloudApiBaseUrl = document.getElementById("cloudApiBaseUrlInput").value.trim();
   registry.adminConfig.bankAccountInfo = document.getElementById("bankAccountInput").value.trim();
