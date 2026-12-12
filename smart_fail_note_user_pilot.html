@@ -812,6 +812,8 @@ let currentPersonalizedSet = [];
 let currentPredictSet = [];
 let currentSelectedExam = null;
 let statusPollTimer = null;
+let isRemoteStatusPolling = false;
+let remotePollSeq = 0;
 let gateSelectedSchoolMeta = { code: "", officeCode: "", homepage: "" };
 
 let webcamStream = null, webcamFacingMode = "environment", webcamTarget = "note";
@@ -862,13 +864,17 @@ function initUserApp() {
     };
   }
   window.addEventListener("storage", () => { if (userSession.memberId) syncSessionFromLocalRegistry(true); });
-  if (userSession.memberId) syncSessionFromLocalRegistry(false);
+  if (userSession.memberId) {
+    if (userSession.syncServerUrl) pollRemoteStatus(false, false);
+    else syncSessionFromLocalRegistry(false);
+  }
 
   if (statusPollTimer) clearInterval(statusPollTimer);
   statusPollTimer = setInterval(async () => {
     if (!userSession.memberId || userSession.status === "unregistered") return;
-    syncSessionFromLocalRegistry(true);
-    if (userSession.syncServerUrl) await pollRemoteStatus(true);
+    // 원격 서버 연동 모드에서는 서버를 단일 진실 공급원(SSOT)으로 사용 (로컬 캐시 pending 역행 방지)
+    if (userSession.syncServerUrl) await pollRemoteStatus(true, false);
+    else syncSessionFromLocalRegistry(true);
   }, 3000);
 
   renderGateOrApp();
@@ -999,10 +1005,14 @@ function applyLoggedInMember(m, srv) {
   const gr = m.grade || CUR.getGradesForLevel(lv)[0];
   const subjs = CUR.getSubjectsForLevelGrade(lv, gr);
   userSession = {
-    ...userSession, ...m, syncServerUrl: srv || userSession.syncServerUrl,
+    ...userSession, ...m,
+    paidUntil: m.paidUntil || "",
+    trialEndAt: m.trialEndAt || "",
+    syncServerUrl: srv || userSession.syncServerUrl,
     books: m.books || CUR.getDefaultPublisherMap(lv, gr, m.schoolName, adapter.getLocalSchoolCurricula()),
     subject: subjs.includes(userSession.subject) ? userSession.subject : subjs[0]
   };
+  adapter.upsertLocalRegistryMember(m, false);
   saveUserSessionOnly(); renderGateOrApp();
   notifyUser(`🔑 [${m.name} · ${m.schoolName}] 로그인 완료!`, "success");
 }
@@ -1016,10 +1026,12 @@ function activateWithTokenString(tokenStr) {
     userSession = {
       ...userSession, ...p, status: "active", planTier: p.planTier || "trial",
       trialEndAt: p.trialEndAt || new Date(Date.now() + 30 * 86400000).toISOString(),
+      paidUntil: p.paidUntil || "",
       driveStorageConsent: p.driveStorageConsent !== false, tokenActivated: true,
       books: p.books || CUR.getDefaultPublisherMap(lv, gr, p.schoolName, adapter.getLocalSchoolCurricula()),
       subject: subjs[0] || ""
     };
+    adapter.upsertLocalRegistryMember({ ...userSession, updatedAt: new Date().toISOString() }, false);
     saveUserSessionOnly(); renderGateOrApp();
     notifyUser(`🎉 승인 키 인증 완료! [${p.schoolName} ${gr}]`, "success");
   } catch (e) { notifyUser("유효한 승인 키(APPROVE-...)가 아닙니다.", "error"); }
@@ -1032,32 +1044,129 @@ function syncSessionFromLocalRegistry(showAlert = true) {
     return;
   }
   const found = (reg.members || []).find(m => m.memberId === userSession.memberId);
-  if (!found || (userSession.tokenActivated && found.status === "pending")) return;
-  const changed = found.status !== userSession.status || found.planTier !== userSession.planTier || found.paidUntil !== userSession.paidUntil || found.trialEndAt !== userSession.trialEndAt;
+  if (!found) return;
+  // 이미 승인(active)된 세션을 로컬 캐시의 낡은 pending 상태로 절대 되돌리지 않음 (중지/삭제만 회수 가능)
+  if ((userSession.tokenActivated || userSession.status === "active") && found.status === "pending") return;
+
+  const nextStatus = found.status || userSession.status;
+  const nextTier = found.planTier || userSession.planTier || "";
+  const nextPaidUntil = found.paidUntil || "";
+  const nextTrialEndAt = found.trialEndAt || userSession.trialEndAt || "";
+  const nextNoteDocUrl = found.noteDocUrl || userSession.noteDocUrl || "";
+
+  const changed =
+    nextStatus !== (userSession.status || "") ||
+    nextTier !== (userSession.planTier || "") ||
+    nextPaidUntil !== (userSession.paidUntil || "") ||
+    nextTrialEndAt !== (userSession.trialEndAt || "");
   const prevStatus = userSession.status, prevTier = userSession.planTier;
-  Object.assign(userSession, { status: found.status, planTier: found.planTier || userSession.planTier, trialEndAt: found.trialEndAt || userSession.trialEndAt, paidUntil: found.paidUntil || userSession.paidUntil, noteDocUrl: found.noteDocUrl || userSession.noteDocUrl });
+
+  Object.assign(userSession, {
+    status: nextStatus,
+    planTier: nextTier,
+    trialEndAt: nextTrialEndAt,
+    paidUntil: nextPaidUntil,
+    noteDocUrl: nextNoteDocUrl
+  });
   saveUserSessionOnly();
   if (changed) {
     renderGateOrApp();
-    if (showAlert && prevStatus !== "active" && found.status === "active") notifyUser("🎉 관리자가 승인했습니다! 30일 맛보기가 시작됩니다.", "success");
-    else if (showAlert && prevTier !== "paid" && userSession.planTier === "paid") notifyUser("💎 입금 확인 완료! 유료 권한이 해제되었습니다.", "success");
+    if (showAlert && prevStatus !== "active" && nextStatus === "active") notifyUser("🎉 관리자가 승인했습니다! 30일 무료 맛보기가 시작됩니다.", "success");
+    else if (showAlert && prevTier !== "paid" && nextTier === "paid") notifyUser("💎 입금 확인 완료! 유료 권한이 해제되었습니다.", "success");
+    else if (showAlert && prevStatus === "active" && nextStatus === "suspended") notifyUser("⛔ 관리자 설정으로 접근이 중지되었습니다.", "error");
   }
 }
 
-async function pollRemoteStatus(showAlert = true) {
-  const res = await adapter.checkMemberStatus(userSession.memberId);
-  if (!res || !res.ok || res.status === "not_found") return;
-  if (res.status === "deleted") { userSession.status = "suspended"; saveUserSessionOnly(); renderGateOrApp(); return; }
-  const m = res.member || {};
-  if (userSession.tokenActivated && res.status === "pending") return;
-  if (res.status !== userSession.status || (m.planTier && m.planTier !== userSession.planTier) || m.paidUntil !== userSession.paidUntil || m.trialEndAt !== userSession.trialEndAt) {
-    Object.assign(userSession, { status: res.status, planTier: m.planTier || userSession.planTier, trialEndAt: m.trialEndAt || userSession.trialEndAt, paidUntil: m.paidUntil || userSession.paidUntil, noteDocUrl: m.noteDocUrl || userSession.noteDocUrl });
-    saveUserSessionOnly(); renderGateOrApp();
-    if (showAlert && res.status === "active") notifyUser("🎉 서버 상태가 동기화되었습니다!", "success");
+async function pollRemoteStatus(showAlert = true, manualCheck = false) {
+  if (!userSession.memberId || userSession.status === "unregistered") return;
+  if (isRemoteStatusPolling && !manualCheck) return;
+  isRemoteStatusPolling = true;
+  const mySeq = ++remotePollSeq;
+  try {
+    const res = await adapter.checkMemberStatus(userSession.memberId);
+    if (mySeq !== remotePollSeq) return; // 더 최신 요청이 이미 완료됨
+    if (!res || !res.ok) {
+      if (manualCheck) {
+        notifyUser(res && res.authWall
+          ? "⚠️ 구글 로그인 화면이 반환되었습니다. Apps Script 배포 권한을 [모든 사용자]로 확인하세요."
+          : "⚠️ 서버 연결이 잠시 지연되고 있습니다. 잠시 후 다시 시도해 주세요.", "error");
+      }
+      return;
+    }
+    if (res.status === "not_found") {
+      if (manualCheck) notifyUser("서버에서 아직 회원 정보를 찾지 못했습니다. 승인 요청이 정상 접수되었는지 확인하세요.", "info");
+      return;
+    }
+    if (res.status === "deleted") {
+      const wasActive = userSession.status !== "suspended";
+      userSession.status = "suspended";
+      saveUserSessionOnly(); renderGateOrApp();
+      if (showAlert && wasActive) notifyUser("⛔ 관리자 설정으로 계정이 중지/삭제되었습니다.", "error");
+      return;
+    }
+    const m = res.member || {};
+    if (userSession.tokenActivated && res.status === "pending") return;
+
+    const nextStatus = res.status || userSession.status;
+    const nextTier = m.planTier || userSession.planTier || "";
+    const nextPaidUntil = m.paidUntil || "";
+    const nextTrialEndAt = m.trialEndAt || userSession.trialEndAt || "";
+    const nextNoteDocUrl = m.noteDocUrl || userSession.noteDocUrl || "";
+
+    const changed =
+      nextStatus !== (userSession.status || "") ||
+      nextTier !== (userSession.planTier || "") ||
+      nextPaidUntil !== (userSession.paidUntil || "") ||
+      nextTrialEndAt !== (userSession.trialEndAt || "");
+
+    const prevStatus = userSession.status;
+    const prevTier = userSession.planTier;
+
+    if (nextNoteDocUrl !== (userSession.noteDocUrl || "")) {
+      userSession.noteDocUrl = nextNoteDocUrl;
+      saveUserSessionOnly();
+    }
+
+    if (changed) {
+      Object.assign(userSession, {
+        status: nextStatus,
+        planTier: nextTier,
+        trialEndAt: nextTrialEndAt,
+        paidUntil: nextPaidUntil,
+        noteDocUrl: nextNoteDocUrl
+      });
+      saveUserSessionOnly();
+      renderGateOrApp();
+      if (showAlert) {
+        if (prevStatus !== "active" && nextStatus === "active") {
+          notifyUser("🎉 관리자가 승인했습니다! 30일 무료 맛보기가 시작됩니다.", "success");
+        } else if (prevTier !== "paid" && nextTier === "paid") {
+          notifyUser("💎 입금 확인 완료! 유료 권한이 해제되었습니다.", "success");
+        } else if (prevStatus === "active" && nextStatus === "suspended") {
+          notifyUser("⛔ 관리자 설정으로 접근이 중지되었습니다.", "error");
+        } else if (prevTier !== "free" && nextTier === "free") {
+          notifyUser("⏱️ 무료 맛보기 기간이 만료되어 무료 등급으로 전환되었습니다.", "info");
+        } else if (manualCheck) {
+          notifyUser("🔄 서버 상태가 최신으로 동기화되었습니다.", "success");
+        }
+      }
+    } else if (manualCheck) {
+      notifyUser(
+        nextStatus === "active"
+          ? "✅ 서버와 이미 최신 승인 상태입니다."
+          : "⏳ 아직 관리자 승인 대기 중입니다. 관리자 PC에서 승인 후 잠시만 기다려 주세요.",
+        nextStatus === "active" ? "success" : "info"
+      );
+    }
+  } finally {
+    if (mySeq === remotePollSeq) isRemoteStatusPolling = false;
   }
 }
 
-async function checkApprovalStatusNow() { syncSessionFromLocalRegistry(true); if (userSession.syncServerUrl) await pollRemoteStatus(true); }
+async function checkApprovalStatusNow() {
+  if (userSession.syncServerUrl) await pollRemoteStatus(true, true);
+  else syncSessionFromLocalRegistry(true);
+}
 function copyMyRequestToken() { copyTextFallback(document.getElementById("myReqTokenDisplay").value, "📋 요청 코드(REQ-...) 복사 완료!"); }
 function resetUserSession() { userSession.status = "unregistered"; userSession.memberId = ""; userSession.tokenActivated = false; saveUserSessionOnly(); renderGateOrApp(); }
 

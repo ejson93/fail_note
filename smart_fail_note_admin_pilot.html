@@ -486,6 +486,9 @@ const { OWNER_GOOGLE_ACCOUNT, DEFAULT_APPS_SCRIPT_URL, UnifiedStorageAdapter, co
 const adapter = new UnifiedStorageAdapter({ mode: "google_docs_apps_script" });
 let registry = adapter.getLocalRegistry();
 let adminPollTimer = null;
+let adminWriteInFlight = 0;
+let adminLastWriteAt = 0;
+let isAdminPolling = false;
 
 function encodeToken(prefix, obj) {
   const bytes = new TextEncoder().encode(JSON.stringify(obj));
@@ -579,16 +582,38 @@ function initAdminApp() {
   if (adminPollTimer) clearInterval(adminPollTimer);
   adminPollTimer = setInterval(() => {
     if (registry.adminConfig?.syncServerUrl?.startsWith("https://")) {
+      if (adminWriteInFlight > 0 || isAdminPolling || (Date.now() - adminLastWriteAt) < 8000) return;
       pollRemoteNow(false);
     }
   }, 5000);
 
   renderAllAdminViews();
+  if (registry.adminConfig?.syncServerUrl?.startsWith("https://")) {
+    pollRemoteNow(false);
+  }
 }
 
 async function persistRegistry(pushRemote = true) {
-  await adapter.saveRegistry(registry, pushRemote);
-  renderAllAdminViews();
+  adminWriteInFlight++;
+  adminLastWriteAt = Date.now();
+  try {
+    const res = await adapter.saveRegistry(registry, pushRemote);
+    renderAllAdminViews();
+    if (pushRemote && registry.adminConfig?.syncServerUrl?.startsWith("https://")) {
+      if (!res || !res.ok) {
+        notifyUser(
+          res && res.authWall
+            ? "⚠️ 구글 로그인 화면이 반환되어 서버에 저장되지 않았습니다! Apps Script 배포 권한을 [모든 사용자]로 설정하세요."
+            : "⚠️ 서버 반영에 실패했습니다. 네트워크 상태를 확인한 뒤 다시 시도해 주세요.",
+          "error"
+        );
+      }
+    }
+    return res;
+  } finally {
+    adminLastWriteAt = Date.now();
+    adminWriteInFlight = Math.max(0, adminWriteInFlight - 1);
+  }
 }
 
 async function pollRemoteNow(showToast = false) {
@@ -601,19 +626,29 @@ async function pollRemoteNow(showToast = false) {
     if (showToast) notifyUser("/dev 테스트 주소가 아닌 '/exec' 배포 URL을 입력해 주세요.", "error");
     return;
   }
-  adapter.configure({ serverUrl: url });
-  const data = await adapter.pullRemoteRegistry();
-  if (!data) {
-    if (showToast) notifyUser("서버 연결에 실패했습니다. URL과 네트워크를 확인하세요.", "error");
-    return;
+  if (!showToast && (adminWriteInFlight > 0 || (Date.now() - adminLastWriteAt) < 8000)) return;
+  if (isAdminPolling && !showToast) return;
+
+  isAdminPolling = true;
+  const pollStartedAt = Date.now();
+  try {
+    adapter.configure({ serverUrl: url });
+    const data = await adapter.pullRemoteRegistry(() => adminWriteInFlight === 0 && adminLastWriteAt <= pollStartedAt);
+    if (!data) {
+      if (showToast) notifyUser("서버 연결에 실패했습니다. URL과 네트워크를 확인하세요.", "error");
+      return;
+    }
+    if (data.skippedStale || adminWriteInFlight > 0 || adminLastWriteAt > pollStartedAt) return;
+    if (data.authWall) {
+      if (showToast) notifyUser("구글 로그인 화면이 반환되었습니다! script.google.com 배포 시 액세스 권한을 [모든 사용자]로 설정하세요.", "error");
+      return;
+    }
+    registry = adapter.getLocalRegistry();
+    renderAllAdminViews();
+    if (showToast) notifyUser("🔄 Google Drive/Docs 서버와 실시간 동기화 완료!", "success");
+  } finally {
+    isAdminPolling = false;
   }
-  if (data.authWall) {
-    if (showToast) notifyUser("구글 로그인 화면이 반환되었습니다! script.google.com 배포 시 액세스 권한을 [모든 사용자]로 설정하세요.", "error");
-    return;
-  }
-  registry = adapter.getLocalRegistry();
-  renderAllAdminViews();
-  if (showToast) notifyUser("🔄 Google Drive/Docs 서버와 실시간 동기화 완료!", "success");
 }
 
 function renderAllAdminViews() {
@@ -737,35 +772,45 @@ async function approveMember(memberId) {
   const nowIso = new Date().toISOString();
   m.status = "active";
   m.approvedAt = nowIso.slice(0, 10);
+  m.updatedAt = nowIso;
   if (!m.trialEndAt) {
     m.trialStartAt = nowIso;
     m.trialEndAt = new Date(Date.now() + 30 * 86400000).toISOString();
     m.planTier = "trial";
   }
+  m.paidUntil = m.paidUntil || "";
   registry.deletedIds = (registry.deletedIds || []).filter(id => id !== memberId);
-  await persistRegistry(true);
+  const res = await persistRegistry(true);
   showApprovalTokenModal(memberId);
-  notifyUser(`✅ [${m.name}] 승인 완료! 30일 무료 맛보기가 시작되었습니다.`, "success");
+  if (!registry.adminConfig?.syncServerUrl || (res && res.ok)) {
+    notifyUser(`✅ [${m.name}] 승인 완료! 30일 무료 맛보기가 시작되었습니다.`, "success");
+  }
 }
 
 async function grantPaidDays(memberId, days) {
   const m = registry.members.find(x => x.memberId === memberId);
   if (!m) return;
+  const nowIso = new Date().toISOString();
   const baseMs = (m.paidUntil && new Date(m.paidUntil).getTime() > Date.now()) ? new Date(m.paidUntil).getTime() : Date.now();
   m.status = "active";
   m.planTier = "paid";
   m.paidUntil = new Date(baseMs + days * 86400000).toISOString();
-  await persistRegistry(true);
-  notifyUser(`💎 [${m.name}] 유료 권한 +${days}일 해제 완료! (만료일: ${m.paidUntil.slice(0, 10)})`, "success");
+  m.updatedAt = nowIso;
+  const res = await persistRegistry(true);
+  if (!registry.adminConfig?.syncServerUrl || (res && res.ok)) {
+    notifyUser(`💎 [${m.name}] 유료 권한 +${days}일 해제 완료! (만료일: ${m.paidUntil.slice(0, 10)})`, "success");
+  }
 }
 
 async function simulateTrialExpire(memberId) {
   const m = registry.members.find(x => x.memberId === memberId);
   if (!m) return;
+  const nowIso = new Date().toISOString();
   const yesterday = new Date(Date.now() - 86400000).toISOString();
   m.planTier = "free";
   m.trialEndAt = yesterday;
   m.paidUntil = "";
+  m.updatedAt = nowIso;
   await persistRegistry(true);
   notifyUser(`⏱️ [${m.name}] 맛보기 만료(무료 등급)로 전환되었습니다. 학생 앱에서 족보·시험대비 잠금을 바로 확인해 보세요!`, "info");
 }
@@ -774,6 +819,7 @@ async function suspendMember(memberId) {
   const m = registry.members.find(x => x.memberId === memberId);
   if (!m) return;
   m.status = "suspended";
+  m.updatedAt = new Date().toISOString();
   await persistRegistry(true);
   notifyUser(`⛔ [${m.memberId}] 접근이 중지되었습니다.`, "info");
 }
@@ -833,10 +879,17 @@ function renderPaymentQueue() {
 }
 
 async function confirmDepositClick(paymentId, months) {
-  await adapter.confirmDeposit(paymentId, months);
-  registry = adapter.getLocalRegistry();
-  renderAllAdminViews();
-  notifyUser(`💎 입금 확인 완료! 학생의 유료 권한(+${months * 30}일)이 즉시 해제되었습니다.`, "success");
+  adminWriteInFlight++;
+  adminLastWriteAt = Date.now();
+  try {
+    await adapter.confirmDeposit(paymentId, months);
+    registry = adapter.getLocalRegistry();
+    renderAllAdminViews();
+    notifyUser(`💎 입금 확인 완료! 학생의 유료 권한(+${months * 30}일)이 즉시 해제되었습니다.`, "success");
+  } finally {
+    adminLastWriteAt = Date.now();
+    adminWriteInFlight = Math.max(0, adminWriteInFlight - 1);
+  }
 }
 
 async function importUserTokenModal() {
