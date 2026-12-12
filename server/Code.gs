@@ -19,7 +19,7 @@
  *  - GEMINI_API_KEY     = Gemini API 키 (AI 분석·OCR·홈페이지 교과서 파싱용)
  *  - NEIS_API_KEY       = 나이스 교육정보 개방 포털 무료 인증키 (https://open.neis.go.kr)
  *  - SCHOOLINFO_API_KEY = 학교알리미 공시 API 키 (선택, https://www.schoolinfo.go.kr)
- *  - GEMINI_MODEL       = gemini-2.5-flash (선택)
+ *  - GEMINI_MODEL       = gemini-3.5-flash-lite (선택 — 무료 티어·저비용 최신 모델)
  *  - DAILY_AI_LIMIT     = 30 (선택)
  * ============================================================================
  */
@@ -135,6 +135,8 @@ function doGet(e) {
       if ((reg.deletedIds || []).indexOf(mid) >= 0) return jsonOut_({ ok: true, status: "deleted", serverTime: new Date().toISOString() });
       var found = findMember_(reg.members, mid);
       if (!found) return jsonOut_({ ok: true, status: "not_found", serverTime: new Date().toISOString() });
+      found.paidUntil = found.paidUntil || "";
+      found.trialEndAt = found.trialEndAt || "";
       return jsonOut_({
         ok: true,
         status: found.status,
@@ -258,7 +260,7 @@ function doPost(e) {
       var apiKey = PropertiesService.getScriptProperties().getProperty("GEMINI_API_KEY");
       if (!apiKey) return jsonOut_({ ok: false, error: "GEMINI_API_KEY가 설정되어 있지 않습니다." });
       var prompt = "아래 대한민국 학교 교과서 선정 목록/홈페이지 텍스트에서 과목명과 출판사명을 추출해 JSON 객체({\"과목명\":\"출판사명\"})로만 답하세요.\n텍스트:\n" + pageText;
-      var endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" + (PropertiesService.getScriptProperties().getProperty("GEMINI_MODEL") || "gemini-2.5-flash") + ":generateContent?key=" + encodeURIComponent(apiKey);
+      var endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" + (PropertiesService.getScriptProperties().getProperty("GEMINI_MODEL") || "gemini-3.5-flash-lite") + ":generateContent?key=" + encodeURIComponent(apiKey);
       var resp = UrlFetchApp.fetch(endpoint, {
         method: "post", contentType: "application/json", muteHttpExceptions: true,
         payload: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json" } })
@@ -279,6 +281,8 @@ function doPost(e) {
       m.status = invited ? "active" : "pending";
       m.joinedAt = m.joinedAt || nowIso.slice(0, 10);
       m.createdAtIso = nowIso;
+      m.updatedAt = nowIso;
+      m.paidUntil = m.paidUntil || "";
       m.ownerDriveAccount = OWNER_GOOGLE_ACCOUNT;
       m.contributedNotesCount = Number(m.contributedNotesCount) || 0;
       m.contributedExamsCount = Number(m.contributedExamsCount) || 0;
@@ -301,7 +305,18 @@ function doPost(e) {
       reg.members.unshift(m);
       writeJson_(db.regFile, reg);
       syncRegistryGoogleDoc_(db.regDoc, reg);
-      return jsonOut_({ ok: true, ownerAccount: OWNER_GOOGLE_ACCOUNT, member: m, entitlement: computeAccessEntitlement_(m), contribution: computeContributionStatus_(m, db), serverTime: nowIso });
+
+      // 운영자 이메일(ejson93@gmail.com)로 실시간 승인 요청 알림 발송
+      var mailNotify = sendApprovalRequestEmail_(reg, db, m, invited, m.clientOrigin || body.clientOrigin || "");
+      return jsonOut_({
+        ok: true,
+        ownerAccount: OWNER_GOOGLE_ACCOUNT,
+        member: m,
+        entitlement: computeAccessEntitlement_(m),
+        contribution: computeContributionStatus_(m, db),
+        mailNotify: mailNotify,
+        serverTime: nowIso
+      });
     }
 
     if (action === "loginMember") {
@@ -318,17 +333,42 @@ function doPost(e) {
     if (action === "saveRegistry" && body.registry) {
       var nextReg = body.registry;
       var nowStr = new Date().toISOString();
+      var prevById = {};
+      (reg.members || []).forEach(function(pm) { if (pm && pm.memberId) prevById[pm.memberId] = pm; });
+      var deletedSet = {};
+      (nextReg.deletedIds || []).forEach(function(id) { deletedSet[id] = true; });
+      var mergedMembers = [];
+      var seenIds = {};
       (nextReg.members || []).forEach(function(m) {
+        if (!m || !m.memberId) return;
+        seenIds[m.memberId] = true;
+        var prev = prevById[m.memberId];
+        // 기존에 이미 서버에서 승인된 회원이 낡은 관리자 탭 저장으로 pending으로 역행하는 레이스 방지
+        if (prev && prev.status === "active" && m.status === "pending") {
+          var prevTs = Date.parse(prev.updatedAt || prev.approvedAt || "") || 0;
+          var nextTs = Date.parse(m.updatedAt || "") || 0;
+          if (nextTs <= prevTs) m = prev;
+        }
         if (m.status === "active" && !m.trialEndAt) {
           m.trialStartAt = nowStr; m.trialEndAt = addDaysIso_(nowStr, TRIAL_DAYS);
           if (!m.planTier || m.planTier === "pending") m.planTier = "trial";
         }
+        m.paidUntil = m.paidUntil || "";
+        m.updatedAt = m.updatedAt || nowStr;
         if (m.status === "active" && !m.noteDocUrl) {
           var mf = getOrCreateSubFolder_(db.membersDir, m.memberId);
           var nd = getOrCreateGoogleDoc_(mf, m.memberId + "_" + m.name + "_오답노트", "📘 개인 오답노트 (" + OWNER_GOOGLE_ACCOUNT + ")\n");
           m.noteDocUrl = nd.getUrl();
         }
+        mergedMembers.push(m);
       });
+      // 서버에만 새로 접수된 신규 학생 요청이 관리자 저장 시 유실되지 않도록 보존
+      (reg.members || []).forEach(function(pm) {
+        if (pm && pm.memberId && !seenIds[pm.memberId] && !deletedSet[pm.memberId]) {
+          mergedMembers.unshift(pm);
+        }
+      });
+      nextReg.members = mergedMembers;
       writeJson_(db.regFile, nextReg);
       syncRegistryGoogleDoc_(db.regDoc, nextReg);
       return jsonOut_({ ok: true, ownerAccount: OWNER_GOOGLE_ACCOUNT, serverTime: nowStr });
@@ -343,7 +383,32 @@ function doPost(e) {
       payments.unshift(pay);
       writeJson_(db.paymentFile, payments);
       appendGoogleDocEntry_(db.paymentDoc, "💳 [입금대기] " + pay.id + " | " + pay.memberId + " | 입금자:" + pay.depositorName + " | " + pay.planMonths + "개월(" + pay.amount + "원)");
-      return jsonOut_({ ok: true, payment: pay });
+      var payMailNotify = sendPaymentRequestEmail_(reg, db, pay, body.clientOrigin || "");
+      return jsonOut_({ ok: true, payment: pay, mailNotify: payMailNotify });
+    }
+
+    if (action === "testAdminEmail") {
+      if (!reg.adminConfig) reg.adminConfig = {};
+      if (body.notifyEmail) reg.adminConfig.notifyEmail = String(body.notifyEmail).trim();
+      if (body.adminWebUrl && String(body.adminWebUrl).indexOf("http") === 0) {
+        reg.adminConfig.adminWebUrl = String(body.adminWebUrl).trim();
+      }
+      writeJson_(db.regFile, reg);
+      var toAddr = getAdminNotifyEmail_(reg);
+      var adminUrl = getAdminWebUrl_(reg, body.adminWebUrl || "");
+      var kstNow = Utilities.formatDate(new Date(), "Asia/Seoul", "yyyy-MM-dd HH:mm:ss");
+      var testRes = sendAdminNotifyEmail_(
+        toAddr,
+        "[스마트 오답노트] ✅ 관리자 메일 알림 연동 테스트 성공",
+        "스마트 오답노트 관리자 메일 알림이 정상 연동되었습니다.\n수신 메일: " + toAddr + "\n발송 시각(KST): " + kstNow + (adminUrl ? "\n관리자 웹: " + adminUrl : ""),
+        "<div style='font-family:sans-serif;max-width:560px;margin:0 auto;padding:20px;border:1px solid #e2e8f0;border-radius:12px;'>" +
+        "<h2 style='color:#2563eb;margin:0 0 10px;'>✅ 스마트 오답노트 메일 알림 연동 완료</h2>" +
+        "<p style='color:#334155;font-size:14px;line-height:1.6;'>앞으로 학생이 <strong>이용 승인 요청</strong> 또는 <strong>유료 입금 확인 요청</strong>을 보내면 이 메일(<strong>" + escapeHtml_(toAddr) + "</strong>)로 즉시 알림이 발송됩니다.</p>" +
+        "<p style='color:#64748b;font-size:12px;'>발송 시각(KST): " + kstNow + "</p>" +
+        (adminUrl ? "<a href='" + escapeHtml_(adminUrl) + "' style='display:inline-block;margin-top:10px;padding:10px 18px;background:#2563eb;color:#fff;text-decoration:none;border-radius:8px;font-weight:700;'>🛡️ 관리자 웹 열기</a>" : "") +
+        "</div>"
+      );
+      return jsonOut_({ ok: testRes.sent, mailNotify: testRes, to: toAddr, error: testRes.error || "" });
     }
 
     if (action === "confirmDeposit" && body.paymentId) {
@@ -516,14 +581,28 @@ function doPost(e) {
       if (!apiKey2) return jsonOut_({ ok: false, error: "서버(ejson93@gmail.com)에 GEMINI_API_KEY가 미설정되어 있습니다." });
       var dailyLimit = Number(props.getProperty("DAILY_AI_LIMIT") || DEFAULT_AI_LIMIT);
       if (!consumeDailyAiQuota_(body.memberId || "anon", dailyLimit)) return jsonOut_({ ok: false, error: "일일 AI 사용 한도 초과" });
-      var ep = "https://generativelanguage.googleapis.com/v1beta/models/" + (props.getProperty("GEMINI_MODEL") || "gemini-2.5-flash") + ":generateContent?key=" + encodeURIComponent(apiKey2);
-      var resp2 = UrlFetchApp.fetch(ep, {
-        method: "post", contentType: "application/json", muteHttpExceptions: true,
-        payload: JSON.stringify({ contents: [{ parts: body.parts || [{ text: body.prompt || "" }] }], generationConfig: body.jsonMode ? { responseMimeType: "application/json" } : {} })
-      });
-      var rj2 = JSON.parse(resp2.getContentText() || "{}");
-      if (rj2.error) return jsonOut_({ ok: false, error: rj2.error.message });
-      return jsonOut_({ ok: true, text: rj2.candidates[0].content.parts[0].text || "" });
+      var primaryModel = String(props.getProperty("GEMINI_MODEL") || "gemini-3.5-flash-lite").trim();
+      var candidates = [primaryModel, "gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-2.5-flash"];
+      var tried = {};
+      var lastErr = "AI 호출 실패";
+      for (var ci = 0; ci < candidates.length; ci++) {
+        var mdl = candidates[ci];
+        if (!mdl || tried[mdl]) continue;
+        tried[mdl] = true;
+        var ep = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(mdl) + ":generateContent?key=" + encodeURIComponent(apiKey2);
+        var resp2 = UrlFetchApp.fetch(ep, {
+          method: "post", contentType: "application/json", muteHttpExceptions: true,
+          payload: JSON.stringify({ contents: [{ parts: body.parts || [{ text: body.prompt || "" }] }], generationConfig: body.jsonMode ? { responseMimeType: "application/json" } : {} })
+        });
+        var rj2 = JSON.parse(resp2.getContentText() || "{}");
+        if (!rj2.error && rj2.candidates && rj2.candidates[0] && rj2.candidates[0].content && rj2.candidates[0].content.parts) {
+          return jsonOut_({ ok: true, model: mdl, text: rj2.candidates[0].content.parts[0].text || "" });
+        }
+        lastErr = (rj2.error && rj2.error.message) ? rj2.error.message : ("HTTP " + resp2.getResponseCode());
+        // 할당량 초과(429)가 아닌 모델 미지원/접근제한(404/403/400)이면 다음 최신 모델로 자동 폴백!
+        if (resp2.getResponseCode() === 429) break;
+      }
+      return jsonOut_({ ok: false, error: lastErr });
     }
 
     return jsonOut_({ ok: false, error: "unknown_post_action:" + action });
@@ -649,6 +728,122 @@ function consumeDailyAiQuota_(memberId, limit) { var c = CacheService.getScriptC
 function findMember_(arr, memberId) { for (var i = 0; i < (arr || []).length; i++) if (arr[i].memberId === memberId) return arr[i]; return null; }
 function addDaysIso_(isoStr, days) { var d = new Date(isoStr); d.setDate(d.getDate() + days); return d.toISOString(); }
 function sanitizeFileName_(name) { return String(name || "doc").replace(/[\\/:*?"<>|]/g, "_").slice(0, 80); }
+function getAdminNotifyEmail_(reg) {
+  var cfgEmail = reg && reg.adminConfig && reg.adminConfig.notifyEmail ? String(reg.adminConfig.notifyEmail).trim() : "";
+  if (cfgEmail && cfgEmail.indexOf("@") > 0) return cfgEmail;
+  var propEmail = PropertiesService.getScriptProperties().getProperty("ADMIN_NOTIFY_EMAIL");
+  if (propEmail && String(propEmail).indexOf("@") > 0) return String(propEmail).trim();
+  return OWNER_GOOGLE_ACCOUNT;
+}
+function getAdminWebUrl_(reg, fallbackClientUrl) {
+  var cfgUrl = reg && reg.adminConfig && reg.adminConfig.adminWebUrl ? String(reg.adminConfig.adminWebUrl).trim() : "";
+  if (cfgUrl && cfgUrl.indexOf("http") === 0) return cfgUrl;
+  var propUrl = PropertiesService.getScriptProperties().getProperty("ADMIN_WEB_URL");
+  if (propUrl && String(propUrl).indexOf("http") === 0) return String(propUrl).trim();
+  if (fallbackClientUrl && String(fallbackClientUrl).indexOf("http") === 0) {
+    return String(fallbackClientUrl).split("?")[0].replace("smart_fail_note_user_pilot.html", "smart_fail_note_admin_pilot.html");
+  }
+  return "";
+}
+function escapeHtml_(str) {
+  return String(str || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+function sendAdminNotifyEmail_(toEmail, subject, plainBody, htmlBody) {
+  try {
+    MailApp.sendEmail({
+      to: toEmail,
+      subject: subject,
+      body: plainBody,
+      htmlBody: htmlBody,
+      name: "스마트 오답노트 AI 알림"
+    });
+    return { sent: true, to: toEmail };
+  } catch (err) {
+    return { sent: false, to: toEmail, error: String(err && err.message || err) };
+  }
+}
+function sendApprovalRequestEmail_(reg, db, m, invited, clientOrigin) {
+  var toEmail = getAdminNotifyEmail_(reg);
+  var adminUrl = getAdminWebUrl_(reg, clientOrigin);
+  var kstNow = Utilities.formatDate(new Date(), "Asia/Seoul", "yyyy-MM-dd HH:mm:ss");
+  var schoolInfo = [m.sido || "", m.sigungu || "", m.schoolName || "", m.grade || ""].filter(function(x) { return x; }).join(" ");
+  var subject = invited
+    ? "[스마트 오답노트] ✅ 초대코드 자동 가입 - " + (m.name || "학생") + " (" + (m.schoolName || "") + " " + (m.grade || "") + ")"
+    : "[스마트 오답노트] 🔔 새 승인 요청 도착 - " + (m.name || "학생") + " (" + (m.schoolName || "") + " " + (m.grade || "") + ")";
+  var plainBody =
+    (invited ? "초대코드로 신규 학생이 자동 승인되었습니다.\n\n" : "새로운 학생 이용 승인 요청이 접수되었습니다. 관리자 웹에서 승인해 주세요.\n\n") +
+    "- 학생명: " + (m.name || "-") + "\n" +
+    "- 회원번호: " + (m.memberId || "-") + "\n" +
+    "- 이메일: " + (m.email || "-") + "\n" +
+    "- 학교/학년: " + (schoolInfo || "-") + "\n" +
+    "- 약관동의(ejson93 저장): " + (m.driveStorageConsent ? "동의함" : "미동의") + "\n" +
+    "- 요청시각(KST): " + kstNow + "\n" +
+    (adminUrl ? "\n[관리자 웹 바로 열기]\n" + adminUrl + "\n" : "") +
+    (db && db.docsLinks && db.docsLinks.registryDocUrl ? "\n[회원 대장 Google Docs]\n" + db.docsLinks.registryDocUrl + "\n" : "");
+  var htmlBody =
+    "<div style='font-family:sans-serif;max-width:580px;margin:0 auto;padding:22px;border:1px solid #e2e8f0;border-radius:14px;background:#ffffff;'>" +
+    "<div style='background:" + (invited ? "#059669" : "#2563eb") + ";color:#fff;padding:14px 18px;border-radius:10px;margin-bottom:16px;'>" +
+    "<div style='font-size:12px;opacity:0.9;'>스마트 오답노트 AI · 관리자 실시간 알림</div>" +
+    "<div style='font-size:18px;font-weight:800;margin-top:4px;'>" + (invited ? "✅ 초대코드 자동 가입 완료" : "🔔 새 학생 승인 요청이 도착했습니다!") + "</div>" +
+    "</div>" +
+    "<table style='width:100%;border-collapse:collapse;font-size:14px;margin-bottom:16px;'>" +
+    "<tr><td style='padding:8px 10px;background:#f8fafc;border:1px solid #e2e8f0;font-weight:700;width:130px;'>학생 이름</td><td style='padding:8px 10px;border:1px solid #e2e8f0;'><strong>" + escapeHtml_(m.name) + "</strong> (" + escapeHtml_(m.memberId) + ")</td></tr>" +
+    "<tr><td style='padding:8px 10px;background:#f8fafc;border:1px solid #e2e8f0;font-weight:700;'>학교 / 학년</td><td style='padding:8px 10px;border:1px solid #e2e8f0;'>" + escapeHtml_(schoolInfo) + "</td></tr>" +
+    "<tr><td style='padding:8px 10px;background:#f8fafc;border:1px solid #e2e8f0;font-weight:700;'>이메일</td><td style='padding:8px 10px;border:1px solid #e2e8f0;'>" + escapeHtml_(m.email) + "</td></tr>" +
+    "<tr><td style='padding:8px 10px;background:#f8fafc;border:1px solid #e2e8f0;font-weight:700;'>현재 상태</td><td style='padding:8px 10px;border:1px solid #e2e8f0;'>" + (invited ? "🟢 30일 맛보기 자동 승인" : "🟡 관리자 승인 대기 중") + "</td></tr>" +
+    "<tr><td style='padding:8px 10px;background:#f8fafc;border:1px solid #e2e8f0;font-weight:700;'>요청 시각(KST)</td><td style='padding:8px 10px;border:1px solid #e2e8f0;'>" + kstNow + "</td></tr>" +
+    "</table>" +
+    "<div style='display:flex;gap:10px;flex-wrap:wrap;'>" +
+    (adminUrl ? "<a href='" + escapeHtml_(adminUrl) + "' style='display:inline-block;padding:12px 20px;background:#2563eb;color:#ffffff;text-decoration:none;border-radius:10px;font-weight:800;font-size:14px;'>🛡️ 관리자 웹에서 바로 승인하기</a>" : "") +
+    (db && db.docsLinks && db.docsLinks.registryDocUrl ? "<a href='" + escapeHtml_(db.docsLinks.registryDocUrl) + "' style='display:inline-block;padding:12px 16px;background:#f1f5f9;color:#0f172a;text-decoration:none;border-radius:10px;font-weight:700;font-size:13px;border:1px solid #cbd5e1;'>📄 Google Docs 대장 열기</a>" : "") +
+    "</div></div>";
+  return sendAdminNotifyEmail_(toEmail, subject, plainBody, htmlBody);
+}
+function sendPaymentRequestEmail_(reg, db, pay, clientOrigin) {
+  var toEmail = getAdminNotifyEmail_(reg);
+  var adminUrl = getAdminWebUrl_(reg, clientOrigin);
+  var kstNow = Utilities.formatDate(new Date(), "Asia/Seoul", "yyyy-MM-dd HH:mm:ss");
+  var subject = "[스마트 오답노트] 💳 유료 입금 확인 요청 - " + (pay.depositorName || "입금자") + " (" + (pay.planMonths || 1) + "개월)";
+  var plainBody =
+    "유료 전환 입금 확인 요청이 접수되었습니다.\n\n" +
+    "- 입금자명: " + (pay.depositorName || "-") + "\n" +
+    "- 회원번호/이름: " + (pay.memberId || "-") + " (" + (pay.memberName || "-") + ")\n" +
+    "- 신청 상품: " + (pay.planMonths || 1) + "개월 (" + (pay.amount || 0) + "원)\n" +
+    "- 연락처: " + (pay.phone || "-") + "\n" +
+    "- 요청시각(KST): " + kstNow + "\n" +
+    (adminUrl ? "\n[관리자 웹에서 입금 확인]\n" + adminUrl + "\n" : "");
+  var htmlBody =
+    "<div style='font-family:sans-serif;max-width:580px;margin:0 auto;padding:22px;border:1px solid #e2e8f0;border-radius:14px;'>" +
+    "<div style='background:#7c3aed;color:#fff;padding:14px 18px;border-radius:10px;margin-bottom:16px;'>" +
+    "<div style='font-size:18px;font-weight:800;'>💳 유료 전환 입금 확인 요청 도착</div></div>" +
+    "<p style='font-size:14px;line-height:1.7;color:#1e293b;'>" +
+    "<strong>입금자:</strong> " + escapeHtml_(pay.depositorName) + "<br>" +
+    "<strong>회원:</strong> " + escapeHtml_(pay.memberName) + " (" + escapeHtml_(pay.memberId) + ")<br>" +
+    "<strong>상품:</strong> " + escapeHtml_(pay.planMonths) + "개월 (" + Number(pay.amount || 0).toLocaleString() + "원)<br>" +
+    "<strong>연락처:</strong> " + escapeHtml_(pay.phone || "-") + "<br>" +
+    "<strong>시각(KST):</strong> " + kstNow + "</p>" +
+    (adminUrl ? "<a href='" + escapeHtml_(adminUrl) + "' style='display:inline-block;padding:12px 20px;background:#7c3aed;color:#fff;text-decoration:none;border-radius:10px;font-weight:800;'>🛡️ 관리자 웹에서 입금 확인하기</a>" : "") +
+    "</div>";
+  return sendAdminNotifyEmail_(toEmail, subject, plainBody, htmlBody);
+}
+// [운영자 1회 실행용] Apps Script 편집기 상단 함수 선택에서 'authorizeEmailPermission' 선택 후 ▶ 실행 시
+// 이메일 발송(MailApp) 권한 승인 팝업이 뜨며, ejson93@gmail.com으로 즉시 테스트 메일이 발송됩니다.
+function authorizeEmailPermission() {
+  var db = getOrInitMasterDB_();
+  var reg = readJson_(db.regFile, defaultRegistry_());
+  var toAddr = getAdminNotifyEmail_(reg);
+  var res = sendAdminNotifyEmail_(
+    toAddr,
+    "[스마트 오답노트] ✅ 이메일 알림 권한 승인 완료",
+    "Google Apps Script 이메일 발송 권한이 정상 승인되었습니다.\n이제 학생이 승인 요청이나 입금 확인 요청을 보내면 " + toAddr + "로 즉시 알림이 발송됩니다.",
+    "<div style='font-family:sans-serif;padding:18px;border:1px solid #bfdbfe;border-radius:12px;'>" +
+    "<h3 style='color:#2563eb;margin:0 0 8px;'>✅ 이메일 알림 권한 승인 완료</h3>" +
+    "<p style='font-size:14px;color:#334155;'>이제 학생이 승인 요청 또는 유료 입금 확인 요청을 보내면 <strong>" + escapeHtml_(toAddr) + "</strong>로 즉시 메일이 발송됩니다.</p></div>"
+  );
+  Logger.log("authorizeEmailPermission result: " + JSON.stringify(res));
+  return res;
+}
+
 function readJson_(file, fallback) { try { return JSON.parse(file.getBlob().getDataAsString() || "null") || fallback; } catch (e) { return fallback; } }
 function writeJson_(file, obj) { file.setContent(JSON.stringify(obj, null, 2)); }
 function jsonOut_(obj) { return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON); }
