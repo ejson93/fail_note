@@ -8,6 +8,7 @@
   <link rel="manifest" href="./manifest.json" />
   <title>[학생용 파일럿 v09] 스마트 오답노트 & 시험대비 AI</title>
   <script src="./shared/curriculum_engine.js"></script>
+  <script src="./shared/question_engine.js"></script>
   <script src="./shared/storage_adapter.js"></script>
   <style>
     :root {
@@ -516,7 +517,32 @@
         </div>
 
         <div id="uBankPane-owntwin" style="display:none;">
-          <div style="margin-bottom:10px;"><button type="button" class="btn btn-ai" onclick="generateOwnTwinSet()">✨ 내 등록 오답 기반 쌍둥이 문제 생성 (드라이브 비연동 무료)</button></div>
+          <div style="background:#f5f3ff; border:1px solid #ddd6fe; border-radius:12px; padding:11px 12px; margin-bottom:10px;">
+            <div style="font-size:12.5px; font-weight:800; color:#5b21b6; margin-bottom:6px;">🧬 쌍둥이 문제 난이도 조절 (AI 과금 0원 · 틀린 문제는 자동으로 오답노트에 누적!)</div>
+            <div class="grid-3" style="margin-bottom:8px;">
+              <div>
+                <label style="color:#5b21b6;">목표 난이도 선택</label>
+                <select id="twinDiffSelect" onchange="onTwinDifficultyChange()">
+                  <option value="auto" selected>🎯 자동 (내 성취도 맞춤)</option>
+                  <option value="하">🟢 하 (기초 개념 보강)</option>
+                  <option value="중">🔵 중 (내신 표준 유형)</option>
+                  <option value="상">🟠 상 (심화·변별 유형)</option>
+                  <option value="최상">🔴 최상 (수능·킬러 변형)</option>
+                </select>
+              </div>
+              <div>
+                <label style="color:#5b21b6;">출제 문항 수</label>
+                <select id="twinCountSelect">
+                  <option value="5" selected>5문항</option><option value="10">10문항</option><option value="15">15문항</option>
+                  <option value="20">20문항</option><option value="25">25문항</option><option value="30">30문항</option>
+                </select>
+              </div>
+              <div style="display:flex; align-items:flex-end;">
+                <button type="button" class="btn btn-ai btn-sm" style="width:100%; height:40px;" onclick="generateOwnTwinSet()">✨ 난이도 맞춤 쌍둥이 출제</button>
+              </div>
+            </div>
+            <div id="twinMasteryHint" style="font-size:11.5px; color:#6d28d9; line-height:1.45;"></div>
+          </div>
           <div id="ownTwinQuizContainer"></div>
         </div>
 
@@ -604,7 +630,7 @@
           <button type="button" data-uprep="exam" onclick="switchUserPrepSub('exam')">📝 실전·맞춤 대비</button>
         </div>
         <div id="uPrepPane-summary"><div id="summaryPaywallMount"></div><div id="denseSummaryContainer"></div></div>
-        <div id="uPrepPane-jokbo" style="display:none;"><div id="jokboGateMount"></div><div id="jokboQuizContainer"></div></div>
+        <div id="uPrepPane-jokbo" style="display:none;"><div id="jokboGateMount"></div><div id="jokboMetaBox"></div><div id="jokboQuizContainer"></div></div>
         <div id="uPrepPane-exam" style="display:none;"><div id="prepExamGateMount"></div><div id="personalizedPrepComposition"></div><div id="personalizedPrepQuizBox"></div></div>
       </div>
     </section>
@@ -766,6 +792,7 @@
 <script>
 const USER_SESSION_KEY = "smart_fail_pilot_user_session_v09";
 const CUR = window.SmartNoteCurriculum;
+const QE = window.SmartNoteQuestionEngine;
 const {
   OWNER_GOOGLE_ACCOUNT, DEFAULT_APPS_SCRIPT_URL, UnifiedStorageAdapter, computeEntitlement,
   computeContributionGate, estimateGradeFromScore, sha256Hex, compressImageDataUrl
@@ -808,7 +835,9 @@ let uploadedExamImages = [];
 let pendingExamQuestions = [];
 let currentPeerList = [];
 let currentJokboSet = [];
+let currentJokboMeta = null;
 let currentPersonalizedSet = [];
+let currentPersonalizedMeta = null;
 let currentPredictSet = [];
 let currentSelectedExam = null;
 let statusPollTimer = null;
@@ -819,9 +848,9 @@ let gateSelectedSchoolMeta = { code: "", officeCode: "", homepage: "" };
 let webcamStream = null, webcamFacingMode = "environment", webcamTarget = "note";
 let examTimer = { remainingSec: 600, initialSec: 600, interval: null, status: "대기중" };
 const quizSess = {
-  owntwin: { answers: {}, submitted: false }, peers: { answers: {}, submitted: false },
-  jokbo: { answers: {}, submitted: false }, personalized: { answers: {}, submitted: false },
-  exam: { answers: {}, submitted: false }, predict: { answers: {}, submitted: false }
+  owntwin: { answers: {}, submitted: false, wrongMoved: 0 }, peers: { answers: {}, submitted: false, wrongMoved: 0 },
+  jokbo: { answers: {}, submitted: false, wrongMoved: 0 }, personalized: { answers: {}, submitted: false, wrongMoved: 0 },
+  exam: { answers: {}, submitted: false, wrongMoved: 0 }, predict: { answers: {}, submitted: false, wrongMoved: 0 }
 };
 
 function encodeToken(prefix, obj) { const b = new TextEncoder().encode(JSON.stringify(obj)); let s = ""; b.forEach(x => { s += String.fromCharCode(x); }); return prefix + btoa(s); }
@@ -1611,11 +1640,18 @@ function renderUserNotes() {
     return;
   }
   const stMap = { red: { c: "b-red", t: "🔴 헷갈림" }, yellow: { c: "b-yellow", t: "🟡 복습중" }, green: { c: "b-green", t: "🟢 마스터" } };
+  const srcLabelMap = {
+    jokbo: "📜 족보 오답", personalized: "📝 실전대비 오답", owntwin: "🧬 쌍둥이 오답",
+    peers: "👥 또래추천 오답", exam: "📄 시험지 오답", predict: "🔮 예측 오답",
+    photo: "📸 촬영 오답", manual: "✍️ 직접 등록"
+  };
   box.innerHTML = list.map(n => {
     const st = stMap[n.status] || stMap.red;
+    const srcTag = srcLabelMap[n.sourceType] ? `<span class="badge b-yellow">${srcLabelMap[n.sourceType]}</span>` : "";
+    const wrongCntBadge = (Number(n.wrongCount) || 1) > 1 ? `<span class="badge b-red">${n.wrongCount}회 오답</span>` : "";
     return `<div class="note-item">
       <div class="note-head">
-        <span><span class="badge b-subj">${n.subject}</span> <span class="badge b-book">📚 ${n.publisher || n.textbook || "-"}</span> <span class="badge b-dark">${n.difficulty || "중"}</span></span>
+        <span><span class="badge b-subj">${n.subject}</span> <span class="badge b-book">📚 ${n.publisher || n.textbook || "-"}</span> <span class="badge b-dark">${n.difficulty || "중"}</span> ${srcTag} ${wrongCntBadge}</span>
         <span class="badge ${st.c}" style="cursor:pointer;" onclick="cycleUserNoteStatus(${n.id})">${st.t}</span>
       </div>
       <div style="font-size:11.5px; color:var(--muted); margin-bottom:4px;">${n.unit}</div>
@@ -1624,7 +1660,11 @@ function renderUserNotes() {
       <div style="font-size:12px;">내 답: ${n.myAnswer || "-"} | 정답: <strong>${n.correctAnswer || "-"}</strong></div>
       ${n.solution ? `<div class="note-sol">${n.solution}</div>` : ""}
       <div style="margin-top:8px; display:flex; gap:6px; flex-wrap:wrap;">
-        <button type="button" class="btn btn-ai btn-sm" onclick="generateOwnTwinFromNote(${n.id})">🧬 쌍둥이 만들기</button>
+        <button type="button" class="btn btn-ai btn-sm" onclick="generateOwnTwinFromNote(${n.id}, 'auto')">🧬 쌍둥이(자동)</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="generateOwnTwinFromNote(${n.id}, '하')">하</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="generateOwnTwinFromNote(${n.id}, '중')">중</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="generateOwnTwinFromNote(${n.id}, '상')">상</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="generateOwnTwinFromNote(${n.id}, '최상')">최상</button>
         <button type="button" class="btn btn-outline btn-sm" onclick="deleteUserNote(${n.id})">🗑️ 삭제</button>
       </div>
     </div>`;
@@ -1634,21 +1674,65 @@ function renderUserNotes() {
 function cycleUserNoteStatus(id) { const n = (userData.notes || []).find(x => x.id === id); if (!n) return; const o = ["red","yellow","green"]; n.status = o[(o.indexOf(n.status)+1)%3]; saveUserState(); renderUserNotes(); }
 function deleteUserNote(id) { userData.notes = (userData.notes || []).filter(x => x.id !== id); userSession.contributedNotesCount = userData.notes.length; saveUserState(); refreshAllViews(); }
 
-function generateOwnTwinFromNote(noteId) {
+function onTwinDifficultyChange() {
+  const diff = document.getElementById("twinDiffSelect")?.value || "auto";
+  if ((userData.ownTwins || []).length > 0) {
+    generateOwnTwinSet();
+  } else {
+    renderOwnTwinQuiz();
+  }
+}
+
+function generateOwnTwinFromNote(noteId, forcedDiff = null) {
   const orig = (userData.notes || []).find(n => n.id === noteId); if (!orig) return;
-  userData.ownTwins = userData.ownTwins || [];
-  userData.ownTwins.unshift({ id: `OWNTWIN-${Date.now()}`, subject: orig.subject, publisher: orig.publisher, unit: orig.unit, difficulty: orig.difficulty || "중", type: orig.type || "objective", attempts: 0, correctCount: 0, question: `[내 오답 쌍둥이] (${orig.subject} · ${orig.publisher || "-"})\n${orig.question}`, answer: orig.correctAnswer || "②", solution: orig.solution || "✅ 해설" });
-  quizSess.owntwin = { answers: {}, submitted: false }; saveUserState(); switchUserBankSub("owntwin"); renderOwnTwinQuiz();
+  const selDiff = forcedDiff || document.getElementById("twinDiffSelect")?.value || "auto";
+  if (forcedDiff && document.getElementById("twinDiffSelect")) document.getElementById("twinDiffSelect").value = forcedDiff;
+  const mastery = QE.computeStudentMastery(userData.solveLogs, userData.notes, orig.subject);
+  const twins = QE.buildTwinQuestions({ notes: [orig], targetDifficulty: selDiff, count: 3, mastery });
+  userData.ownTwins = twins;
+  quizSess.owntwin = { answers: {}, submitted: false, wrongMoved: 0 };
+  saveUserState(); switchUserBankSub("owntwin"); renderOwnTwinQuiz();
+  notifyUser(`🧬 [${orig.subject}] 난이도(${selDiff === "auto" ? "성취도 자동" : selDiff}) 쌍둥이 ${twins.length}문항 출제 완료! (답은 채점 후 공개)`, "success");
 }
+
 function generateOwnTwinSet() {
-  if (!userData.notes || userData.notes.length === 0) { notifyUser("등록된 내 오답이 없습니다 (없음).", "info"); return; }
-  userData.ownTwins = userData.notes.slice(0, 5).map((n, i) => ({ id: `OWNTWIN-${Date.now()}-${i}`, subject: n.subject, publisher: n.publisher, unit: n.unit, difficulty: n.difficulty || "중", type: n.type || "objective", attempts: 0, correctCount: 0, question: `[내 오답 쌍둥이 ${i + 1}] (${n.subject} · ${n.publisher || "-"})\n${n.question}`, answer: n.correctAnswer || "②", solution: n.solution || "✅ 해설" }));
-  quizSess.owntwin = { answers: {}, submitted: false }; saveUserState(); renderOwnTwinQuiz();
+  const selDiff = document.getElementById("twinDiffSelect")?.value || "auto";
+  const cnt = Number(document.getElementById("twinCountSelect")?.value || 5);
+  const subj = userSession.subject || getActiveSubjects(userSession.level, userSession.grade)[0] || "공통수학1·2";
+  const mastery = QE.computeStudentMastery(userData.solveLogs, userData.notes, subj);
+  const notes = userData.notes || [];
+
+  if (notes.length > 0) {
+    userData.ownTwins = QE.buildTwinQuestions({ notes, targetDifficulty: selDiff, count: cnt, mastery });
+  } else {
+    // 오답이 0건이어도 선택한 난이도로 현재 과목 연습 쌍둥이 세트를 바로 생성 (0원!)
+    const pub = getMappedPublisher(subj);
+    const units = CUR.getUnitsForSubject(subj);
+    const seedNotes = units.slice(0, Math.min(units.length, cnt)).map((u, idx) => ({
+      id: `STARTER-${idx}`, subject: subj, publisher: pub, unit: u,
+      difficulty: selDiff === "auto" ? "중" : selDiff, type: "objective", reason: "기초연습", question: ""
+    }));
+    userData.ownTwins = QE.buildTwinQuestions({ notes: seedNotes, targetDifficulty: selDiff, count: cnt, mastery });
+  }
+  quizSess.owntwin = { answers: {}, submitted: false, wrongMoved: 0 };
+  saveUserState(); renderOwnTwinQuiz();
+  notifyUser(`🧬 쌍둥이 ${userData.ownTwins.length}문항 출제! (난이도: ${selDiff === "auto" ? "내 성취도 자동" : selDiff} · 틀린 문제는 자동 오답노트 이동)`, "success");
 }
+
 function renderOwnTwinQuiz() {
+  const subj = userSession.subject || "공통수학1·2";
+  const mastery = QE.computeStudentMastery(userData.solveLogs, userData.notes, subj);
+  const hintEl = document.getElementById("twinMasteryHint");
+  if (hintEl) {
+    hintEl.innerHTML = `📊 현재 <strong>${subj}</strong> 성취 상태: <strong>${mastery.levelLabel}</strong> (누적 풀이 ${mastery.solvedCount}문항 · 등록 오답 ${mastery.noteCount}건) — 난이도를 바꾸면 즉시 해당 난이도로 재출제됩니다.`;
+  }
   const arr = userData.ownTwins || [], box = document.getElementById("ownTwinQuizContainer");
-  if (arr.length === 0) { box.innerHTML = `<div class="empty-state"><strong>생성된 내 쌍둥이 문제가 없습니다 (없음)</strong></div>`; return; }
-  box.innerHTML = renderStatsQuiz("owntwin", arr, "renderOwnTwinQuiz", "내 오답 기반 쌍둥이 풀이");
+  if (arr.length === 0) {
+    box.innerHTML = `<div class="empty-state"><strong>생성된 쌍둥이 문제가 없습니다</strong>위에서 목표 난이도(하·중·상·최상·자동)와 문항 수를 고른 뒤 <strong>[✨ 난이도 맞춤 쌍둥이 출제]</strong>를 눌러 시작하세요.<br/>틀린 문제는 채점 즉시 자동으로 [📂 내 오답]에 쌓입니다.</div>`;
+    return;
+  }
+  const selDiff = document.getElementById("twinDiffSelect")?.value || "auto";
+  box.innerHTML = renderStatsQuiz("owntwin", arr, "renderOwnTwinQuiz", `쌍둥이 풀이 · 난이도 ${selDiff === "auto" ? "자동(" + mastery.levelCode + ")" : selDiff} (${arr.length}문항)`);
 }
 
 function renderPeerRecommendations() {
@@ -1790,33 +1874,109 @@ async function generateAiCoreDeepSummary() {
 }
 
 function buildJokboBatch() {
-  const gate = buildGateHtml("학교 족보 일괄 풀이", true, true); switchUserPrepSub("jokbo"); if (gate.locked) { renderJokboSection(); return; }
-  const subj = document.getElementById("prepSubjectSelect").value, pub = document.getElementById("prepPublisherSelect").value, cnt = Number(document.getElementById("prepCountSelect").value || 5), fmt = document.getElementById("prepFormatSelect").value;
-  const bank = adapter.getLocalQuestionBank().filter(q => q.subject === subj && (fmt === "mixed" || q.type === fmt));
-  currentJokboSet = expandToRequestedCount(bank, cnt, `📜 족보(${pub})`, subj, pub); quizSess.jokbo = { answers: {}, submitted: false }; renderJokboSection();
+  // 오답이 0건이어도 기존 내장 교육과정 로직(0원)으로 즉시 출제! (유료/맛보기 정책만 체크, DB 축적 시 자동 업그레이드)
+  const gate = buildGateHtml("학교 족보 일괄 풀이", true, false); switchUserPrepSub("jokbo"); if (gate.locked) { renderJokboSection(); return; }
+  const subj = document.getElementById("prepSubjectSelect").value;
+  const pub = document.getElementById("prepPublisherSelect").value;
+  const units = getSelectedPrepUnits();
+  const cnt = Number(document.getElementById("prepCountSelect").value || 5);
+  const fmt = document.getElementById("prepFormatSelect").value;
+  const mastery = QE.computeStudentMastery(userData.solveLogs, userData.notes, subj);
+  const built = QE.buildJokboSet({
+    subject: subj, publisher: pub, units, count: cnt, format: fmt,
+    schoolName: userSession.schoolName,
+    serverBank: adapter.getLocalQuestionBank(),
+    examPapers: adapter.getLocalExamPapers(),
+    mastery, memberId: userSession.memberId
+  });
+  currentJokboSet = built.questions;
+  currentJokboMeta = built.meta;
+  quizSess.jokbo = { answers: {}, submitted: false, wrongMoved: 0 };
+  renderJokboSection();
+  notifyUser(`📜 [${subj} · ${pub}] 족보 ${cnt}문항 출제 완료! (답은 일괄 채점 후 공개 · 오답 자동 저장)`, "success");
 }
+
 function renderJokboSection() {
-  const gate = buildGateHtml("학교 족보 일괄 풀이", true, true); document.getElementById("jokboGateMount").innerHTML = gate.html;
-  const box = document.getElementById("jokboQuizContainer"); if (gate.locked) { box.innerHTML = ""; return; }
-  box.innerHTML = currentJokboSet.length ? renderStatsQuiz("jokbo", currentJokboSet, "renderJokboSection", `학교 족보 (${currentJokboSet.length}문항)`) : `<div class="empty-state"><strong>[📜 2. 족보 출제]를 눌러 5~30문항 세트를 시작하세요.</strong></div>`;
+  const gate = buildGateHtml("학교 족보 일괄 풀이", true, false);
+  document.getElementById("jokboGateMount").innerHTML = gate.html;
+  const metaBox = document.getElementById("jokboMetaBox");
+  const box = document.getElementById("jokboQuizContainer");
+  if (gate.locked) { metaBox.innerHTML = ""; box.innerHTML = ""; return; }
+
+  if (currentJokboMeta) {
+    const m = currentJokboMeta;
+    const contrib = computeContributionGate(userSession, userData, adapter.getLocalExamPapers());
+    metaBox.innerHTML = `
+      <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:10px; padding:10px 12px; margin-bottom:10px; font-size:12px; line-height:1.55;">
+        <div style="font-weight:800; color:#1e40af; margin-bottom:4px;">⚡ ${m.stageLabel}</div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <span class="badge b-subj">📊 내 성취도: ${m.mastery.levelLabel}</span>
+          ${m.schoolDbCount ? `<span class="badge b-green">🏫 학교족보DB ${m.schoolDbCount}문항</span>` : ""}
+          ${m.serverBankCount ? `<span class="badge b-purple">🧬 중앙DB ${m.serverBankCount}문항</span>` : ""}
+          <span class="badge b-book">📘 내장 기본엔진(0원) ${m.builtinCount}문항</span>
+        </div>
+        ${!contrib.unlocked ? `<div style="margin-top:6px; color:#475569; font-size:11.5px;">💡 현재 오답이 없어도 기본 로직으로 즉시 풀 수 있습니다. 문제를 풀거나 시험지를 올리면 <strong>내 성취 난이도 &amp; 실제 학교 족보 DB</strong>로 자동 업그레이드됩니다!</div>` : ""}
+      </div>`;
+  } else {
+    metaBox.innerHTML = "";
+  }
+
+  box.innerHTML = currentJokboSet.length
+    ? renderStatsQuiz("jokbo", currentJokboSet, "renderJokboSection", `학교 족보 (${currentJokboSet.length}문항)`)
+    : `<div class="empty-state"><strong>오답이 없어도 바로 풀 수 있습니다!</strong>위에서 과목·단원·문항 수(5~30개)를 선택하고 <strong>[📜 2. 족보 출제]</strong>를 눌러 시작하세요.<div style="margin-top:10px;"><button type="button" class="btn btn-jokbo btn-sm" onclick="buildJokboBatch()">📜 지금 족보 출제 시작</button></div></div>`;
 }
+
 function buildPersonalizedExamPrep() {
-  const gate = buildGateHtml("맞춤형 실전 시험대비", true, true); switchUserPrepSub("exam"); if (gate.locked) { renderPersonalizedPrepSection(); return; }
-  const subj = document.getElementById("prepSubjectSelect").value, pub = document.getElementById("prepPublisherSelect").value, cnt = Number(document.getElementById("prepCountSelect").value || 5), fmt = document.getElementById("prepFormatSelect").value, wb = document.getElementById("prepWorkbookSelect").value;
-  const bank = adapter.getLocalQuestionBank().filter(q => fmt === "mixed" || q.type === fmt);
-  const weakCnt = Math.round(cnt * 0.6), peerCnt = cnt - weakCnt;
-  currentPersonalizedSet = [
-    ...expandToRequestedCount(bank.filter(q => q.subject === subj), weakCnt, "🔴 내 취약유형 60%", subj, pub),
-    ...expandToRequestedCount(bank.filter(q => q.authorMemberId !== userSession.memberId), peerCnt, wb !== "none" ? `👥 유사학생·${wb} 40%` : "👥 유사학생 DB 40%", subj, pub)
-  ];
-  quizSess.personalized = { answers: {}, submitted: false };
-  document.getElementById("personalizedPrepComposition").innerHTML = `<div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;"><span class="badge b-red">🔴 취약유형 60%: ${weakCnt}문항</span><span class="badge b-purple">👥 유사학생 40%: ${peerCnt}문항</span><span class="badge b-book">📚 ${pub}</span></div>`;
-  renderPersonalizedPrepSection(); startExamTimer();
+  // 오답이 0건이어도 기존 내장 교육과정 로직(0원)으로 즉시 출제! (유료/맛보기 정책만 체크, DB 축적 시 성취도 맞춤 자동 업그레이드)
+  const gate = buildGateHtml("맞춤형 실전 시험대비", true, false); switchUserPrepSub("exam"); if (gate.locked) { renderPersonalizedPrepSection(); return; }
+  const subj = document.getElementById("prepSubjectSelect").value;
+  const pub = document.getElementById("prepPublisherSelect").value;
+  const units = getSelectedPrepUnits();
+  const cnt = Number(document.getElementById("prepCountSelect").value || 5);
+  const fmt = document.getElementById("prepFormatSelect").value;
+  const wb = document.getElementById("prepWorkbookSelect").value;
+  const mastery = QE.computeStudentMastery(userData.solveLogs, userData.notes, subj);
+  const built = QE.buildPersonalizedSet({
+    subject: subj, publisher: pub, units, count: cnt, format: fmt, workbook: wb,
+    userNotes: userData.notes,
+    serverBank: adapter.getLocalQuestionBank(),
+    mastery, memberId: userSession.memberId
+  });
+  currentPersonalizedSet = built.questions;
+  currentPersonalizedMeta = built.meta;
+  quizSess.personalized = { answers: {}, submitted: false, wrongMoved: 0 };
+  renderPersonalizedPrepSection();
+  startExamTimer();
+  notifyUser(`📝 [${subj} · ${pub}] 실전·맞춤 ${cnt}문항 출제! (타이머 시작 · 다 풀고 채점 시 해설 공개 & 오답 자동 저장)`, "success");
 }
+
 function renderPersonalizedPrepSection() {
-  const gate = buildGateHtml("맞춤형 실전 시험대비", true, true); document.getElementById("prepExamGateMount").innerHTML = gate.html;
-  const box = document.getElementById("personalizedPrepQuizBox"); if (gate.locked) { document.getElementById("personalizedPrepComposition").innerHTML = ""; box.innerHTML = ""; return; }
-  box.innerHTML = currentPersonalizedSet.length ? renderStatsQuiz("personalized", currentPersonalizedSet, "renderPersonalizedPrepSection", `맞춤형 실전 대비 (${currentPersonalizedSet.length}문항)`) : `<div class="empty-state"><strong>[📝 3. 실전·맞춤 출제]를 눌러 5~30문항 시험을 시작하세요.</strong></div>`;
+  const gate = buildGateHtml("맞춤형 실전 시험대비", true, false);
+  document.getElementById("prepExamGateMount").innerHTML = gate.html;
+  const compBox = document.getElementById("personalizedPrepComposition");
+  const box = document.getElementById("personalizedPrepQuizBox");
+  if (gate.locked) { compBox.innerHTML = ""; box.innerHTML = ""; return; }
+
+  if (currentPersonalizedMeta) {
+    const m = currentPersonalizedMeta;
+    compBox.innerHTML = `
+      <div style="background:#f5f3ff; border:1px solid #ddd6fe; border-radius:10px; padding:10px 12px; margin-bottom:10px; font-size:12px; line-height:1.55;">
+        <div style="font-weight:800; color:#5b21b6; margin-bottom:4px;">🎯 ${m.stageLabel}</div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <span class="badge b-subj">📊 성취 난이도: ${m.mastery.levelLabel}</span>
+          ${m.weakCount ? `<span class="badge b-red">🔴 내 취약유형 ${m.weakCount}문항</span>` : ""}
+          ${m.peerDbCount ? `<span class="badge b-purple">👥 유사학생 DB ${m.peerDbCount}문항</span>` : ""}
+          <span class="badge b-book">📘 내장 기본엔진(0원) ${m.builtinCount}문항</span>
+        </div>
+        <div style="margin-top:5px; color:#475569; font-size:11.5px;">💡 모든 문제를 풀고 <strong>[✅ 일괄 채점 및 해설 보기]</strong>를 누르면 정답·해설이 공개되고, 틀린 문제는 자동으로 오답노트에 누적되어 다음 출제 난이도에 반영됩니다.</div>
+      </div>`;
+  } else {
+    compBox.innerHTML = "";
+  }
+
+  box.innerHTML = currentPersonalizedSet.length
+    ? renderStatsQuiz("personalized", currentPersonalizedSet, "renderPersonalizedPrepSection", `맞춤형 실전 대비 (${currentPersonalizedSet.length}문항)`)
+    : `<div class="empty-state"><strong>오답이 없어도 바로 실전 대비를 시작할 수 있습니다!</strong>위에서 과목·단원·문항 수(5~30개)를 선택하고 <strong>[📝 3. 실전·맞춤 출제]</strong>를 눌러 시작하세요.<div style="margin-top:10px;"><button type="button" class="btn btn-prep btn-sm" onclick="buildPersonalizedExamPrep()">📝 지금 실전·맞춤 출제 시작</button></div></div>`;
 }
 
 // 시험지 · 예측 · 출판사 비교 탭
@@ -1896,29 +2056,157 @@ function renderStatsStrip(q) {
 function checkAns(q, ans) { const u = String(ans || "").trim(); if (!u) return false; if (q.type === "subjective") { const nu = u.replace(/\s+/g, "").toLowerCase(); return String(q.answer || "").split("|").some(a => nu === a.trim().replace(/\s+/g, "").toLowerCase()); } return ({ "1":"①","2":"②","3":"③","4":"④","5":"⑤" }[u] || u) === q.answer; }
 function renderStatsQuiz(key, arr, rerenderFn, title) {
   if (!arr || !arr.length) return `<div class="empty-state"><strong>문항이 없습니다 (없음)</strong></div>`;
-  const s = quizSess[key], syms = ["①","②","③","④","⑤"]; let ok = 0; arr.forEach((q, i) => { if (s.submitted && checkAns(q, s.answers[i])) ok++; });
-  const top = s.submitted ? `<div class="score-banner"><strong>📊 ${title}: ${ok}/${arr.length} (${Math.round((ok/arr.length)*100)}점)</strong><button type="button" class="btn btn-outline btn-sm" onclick="quizSess['${key}']={answers:{},submitted:false}; ${rerenderFn}()">🔄 다시 풀기</button></div>` : `<div class="score-banner"><strong>✍️ ${title}</strong><button type="button" class="btn btn-primary btn-sm" onclick="submitStatsQuiz('${key}','${rerenderFn}')">✅ 일괄 채점</button></div>`;
-  return top + arr.map((q, i) => {
+  const s = quizSess[key], syms = ["①","②","③","④","⑤"];
+  let ok = 0, answeredCnt = 0;
+  arr.forEach((q, i) => {
+    if (String(s.answers[i] || "").trim()) answeredCnt++;
+    if (s.submitted && checkAns(q, s.answers[i])) ok++;
+  });
+  const wrongCnt = arr.length - ok;
+  const top = s.submitted
+    ? `<div class="score-banner" style="flex-direction:column; align-items:stretch; gap:8px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+          <strong>📊 ${title}: ${ok}/${arr.length} 정답 (${Math.round((ok/arr.length)*100)}점)</strong>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            ${wrongCnt > 0 ? `<button type="button" class="btn btn-danger btn-sm" onclick="switchTab('list'); switchUserBankSub('mynotes');">📚 오답노트 바로보기 (${wrongCnt}건 저장됨)</button>` : ""}
+            <button type="button" class="btn btn-outline btn-sm" onclick="quizSess['${key}']={answers:{},submitted:false,wrongMoved:0}; ${rerenderFn}()">🔄 다시 풀기</button>
+          </div>
+        </div>
+        <div style="font-size:12px; color:${wrongCnt > 0 ? "#b91c1c" : "#047857"}; font-weight:700;">
+          ${wrongCnt > 0
+            ? `📥 틀린 문제 ${wrongCnt}건이 자동으로 [📚 오답·쌍둥이 → 내 오답]에 이동·누적되었으며, 다음 출제 시 내 성취 난이도에 반영됩니다!`
+            : `🎉 전 문항 정답! 틀린 문제가 없어 다음 출제 시 한 단계 높은 난이도가 자동 반영됩니다!`}
+        </div>
+      </div>`
+    : `<div class="score-banner">
+        <div>
+          <strong>✍️ ${title}</strong>
+          <div style="font-size:11.5px; color:var(--muted); margin-top:2px;">풀이 진행: <strong>${answeredCnt}/${arr.length}</strong>문항 선택됨 · 정답과 해설은 채점 후 공개됩니다</div>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" onclick="submitStatsQuiz('${key}','${rerenderFn}')">✅ 채점·해설 보기</button>
+      </div>`;
+
+  const cardsHtml = arr.map((q, i) => {
     const p = s.answers[i] || "", isOk = s.submitted ? checkAns(q, p) : false;
-    const inp = q.type === "subjective" ? `<div class="subjective-input-box"><input type="text" value="${p}" ${s.submitted?"disabled":""} placeholder="주관식 정답 입력" oninput="quizSess['${key}'].answers[${i}]=this.value" /></div>` : `<div class="choice-grid">${syms.map(sym => `<button type="button" class="choice-btn ${!s.submitted&&p===sym?'selected':''} ${s.submitted&&q.answer===sym?'is-correct-ans':''} ${s.submitted&&p===sym&&!isOk?'is-wrong-pick':''}" ${s.submitted?"disabled":""} onclick="quizSess['${key}'].answers[${i}]='${sym}'; ${rerenderFn}()">${sym}</button>`).join("")}</div>`;
-    return `<div class="${s.submitted?(isOk?"note-item correct-card":"note-item wrong-card"):"note-item"}"><div class="note-head"><span><span class="badge b-subj">${i+1}번</span> <span class="badge b-dark">${q.difficulty||"중"}</span> ${q.compositionTag?`<span class="badge b-yellow">${q.compositionTag}</span>`:""}</span><span class="badge b-book">${q.unit||""}</span></div>${renderStatsStrip(q)}<div class="note-q">${q.question}</div>${inp}${s.submitted?`<div class="note-sol">정답: ${q.answer}\n${q.solution||""}</div>`:""}<div style="margin-top:8px; text-align:right;"><button type="button" class="btn btn-outline btn-sm" style="font-size:11px; padding:4px 8px;" onclick="openErrorReportModal('${q.id||key+"-"+i}')">🚨 오류 신고</button></div></div>`;
+    const inp = q.type === "subjective"
+      ? `<div class="subjective-input-box"><input type="text" value="${String(p).replace(/"/g, '&quot;')}" ${s.submitted?"disabled":""} placeholder="주관식 정답 입력 (채점 전 정답 비공개)" oninput="quizSess['${key}'].answers[${i}]=this.value" /></div>`
+      : `<div class="choice-grid">${syms.map(sym => `<button type="button" class="choice-btn ${!s.submitted&&p===sym?'selected':''} ${s.submitted&&q.answer===sym?'is-correct-ans':''} ${s.submitted&&p===sym&&!isOk?'is-wrong-pick':''}" ${s.submitted?"disabled":""} onclick="quizSess['${key}'].answers[${i}]='${sym}'; ${rerenderFn}()">${sym}</button>`).join("")}</div>`;
+    const resultBadge = s.submitted
+      ? (isOk ? `<span class="badge b-green">✅ 정답</span>` : `<span class="badge b-red">❌ 오답 → 오답노트 자동저장</span>`)
+      : "";
+    return `<div class="${s.submitted?(isOk?"note-item correct-card":"note-item wrong-card"):"note-item"}">
+      <div class="note-head">
+        <span><span class="badge b-subj">${i+1}번</span> <span class="badge b-dark">${q.difficulty||"중"}</span> ${q.compositionTag?`<span class="badge b-yellow">${q.compositionTag}</span>`:""} ${resultBadge}</span>
+        <span class="badge b-book">${q.unit||""}</span>
+      </div>
+      ${renderStatsStrip(q)}
+      <div class="note-q">${q.question}</div>
+      ${inp}
+      ${s.submitted ? `<div class="note-sol"><strong>📌 정답: ${q.answer}</strong> (내 답: ${p || "미입력"})\n${q.solution || "해설이 등록되지 않았습니다."}</div>` : ""}
+      <div style="margin-top:8px; text-align:right;"><button type="button" class="btn btn-outline btn-sm" style="font-size:11px; padding:4px 8px;" onclick="openErrorReportModal('${q.id||key+"-"+i}')">🚨 오류 신고</button></div>
+    </div>`;
   }).join("");
+
+  const bottomSubmit = !s.submitted
+    ? `<div style="margin-top:12px;"><button type="button" class="btn btn-primary" onclick="submitStatsQuiz('${key}','${rerenderFn}')">✅ 다 풀었어요! 전체 채점 및 해설 보기 (${answeredCnt}/${arr.length})</button></div>`
+    : "";
+
+  return top + cardsHtml + bottomSubmit;
 }
+
 async function submitStatsQuiz(key, rerenderFn) {
   const arr = key==="owntwin"?(userData.ownTwins||[]):key==="peers"?currentPeerList:key==="jokbo"?currentJokboSet:key==="personalized"?currentPersonalizedSet:key==="exam"?(currentSelectedExam?.questions||[]):currentPredictSet;
-  quizSess[key].submitted = true; if (key === "personalized") pauseExamTimer();
+  if (!arr || arr.length === 0) return;
+  quizSess[key].submitted = true;
+  if (key === "personalized") pauseExamTimer();
+
   const payload = [];
+  const newlyAddedNotes = [];
+  let wrongMovedCount = 0;
+  const nowStr = new Date().toISOString();
+  const todayKr = new Date().toLocaleDateString("ko-KR");
+  userData.notes = userData.notes || [];
+  userData.solveLogs = userData.solveLogs || [];
+
   arr.forEach((q, i) => {
-    const isOk = checkAns(q, quizSess[key].answers[i]);
-    payload.push({ questionId: q.id, subject: q.subject || userSession.subject, publisher: q.publisher || getMappedPublisher(userSession.subject), unit: q.unit || "일반", difficulty: q.difficulty || "중", type: q.type, question: q.question, answer: q.answer, solution: q.solution, correct: isOk });
-    userData.solveLogs.unshift({ id: Date.now()+i, questionId: q.id, unit: q.unit || "일반", correct: isOk, ts: new Date().toISOString() });
-    if (!isOk && !(userData.notes || []).some(n => n.question === q.question)) {
-      userData.notes.unshift({ id: Date.now()+i+100, bankQuestionId: q.id, sourceType: key, type: q.type, difficulty: q.difficulty || "중", subject: q.subject || userSession.subject, publisher: q.publisher || getMappedPublisher(userSession.subject), grade: userSession.grade, unit: q.unit || "풀이 오답", question: q.question, myAnswer: quizSess[key].answers[i] || "미입력", correctAnswer: q.answer, solution: q.solution, status: "red", createdAt: new Date().toLocaleDateString("ko-KR") });
+    const userPick = String(quizSess[key].answers[i] || "").trim();
+    const isOk = checkAns(q, userPick);
+    const subj = q.subject || userSession.subject;
+    const pub = q.publisher || getMappedPublisher(subj);
+    payload.push({
+      questionId: q.id, subject: subj, publisher: pub,
+      unit: q.unit || "일반", difficulty: q.difficulty || "중",
+      type: q.type, question: q.question, answer: q.answer, solution: q.solution, correct: isOk
+    });
+    userData.solveLogs.unshift({
+      id: Date.now() + i, questionId: q.id, subject: subj,
+      unit: q.unit || "일반", difficulty: q.difficulty || "중",
+      correct: isOk, ts: nowStr
+    });
+
+    if (!isOk) {
+      wrongMovedCount++;
+      const existIdx = userData.notes.findIndex(n => (n.bankQuestionId && q.id && n.bankQuestionId === q.id) || n.question === q.question);
+      if (existIdx >= 0) {
+        // 이미 오답노트에 있는 문제를 또 틀리면 오답 횟수 누적 + 최상단 이동 + 헷갈림(red) 복원
+        const ex = userData.notes.splice(existIdx, 1)[0];
+        ex.wrongCount = (Number(ex.wrongCount) || 1) + 1;
+        ex.myAnswer = userPick || "미입력";
+        ex.status = "red";
+        ex.sourceType = key;
+        ex.createdAt = todayKr;
+        userData.notes.unshift(ex);
+      } else {
+        const newNote = {
+          id: Date.now() + i + 100,
+          bankQuestionId: q.id || `${key}-${Date.now()}-${i}`,
+          sourceType: key,
+          type: q.type || "objective",
+          difficulty: q.difficulty || "중",
+          subject: subj,
+          publisher: pub,
+          textbook: pub,
+          grade: userSession.grade,
+          unit: q.unit || "풀이 오답",
+          question: q.question,
+          myAnswer: userPick || "미입력",
+          correctAnswer: q.answer,
+          reason: key === "owntwin" ? "쌍둥이 변형 오답" : key === "jokbo" ? "족보 풀이 오답" : "실전 대비 오답",
+          solution: q.solution || "",
+          wrongCount: 1,
+          status: "red",
+          createdAt: todayKr
+        };
+        userData.notes.unshift(newNote);
+        newlyAddedNotes.push(newNote);
+      }
     }
   });
+
+  quizSess[key].wrongMoved = wrongMovedCount;
   userSession.contributedNotesCount = userData.notes.length;
-  await adapter.submitQuestionAttempts(payload); saveUserState(); window[rerenderFn](); updateHeaderAndGates(); renderPublisherComparison();
-  notifyUser("📊 일괄 채점 완료! 정답률·출판사 통계가 갱신되었습니다.", "success");
+  saveUserState();
+  renderUserNotes();
+  window[rerenderFn]();
+  updateHeaderAndGates();
+  renderPublisherComparison();
+
+  // 서버(ejson93@gmail.com) 통계 + 새로 쌓인 오답 백그라운드 동기화 (AI 과금 0원!)
+  adapter.submitQuestionAttempts(payload).catch(() => {});
+  if (userSession.driveStorageConsent && newlyAddedNotes.length > 0) {
+    (async () => {
+      for (const n of newlyAddedNotes.slice(0, 10)) {
+        try { await adapter.saveMemberNote(userSession.memberId, n, userSession); } catch (e) {}
+      }
+    })();
+  }
+
+  notifyUser(
+    wrongMovedCount > 0
+      ? `📊 채점 완료! 틀린 문제 ${wrongMovedCount}건이 오답노트에 자동 저장되었고 성취 난이도가 갱신되었습니다.`
+      : "🎉 채점 완료! 전 문항 정답 — 성취 난이도가 한 단계 올라갔습니다!",
+    "success"
+  );
 }
 
 function openPaidUpgradeModal() { const reg = adapter.getLocalRegistry(); if (reg.adminConfig?.bankAccountInfo) document.getElementById("bankAccountDisplay").textContent = reg.adminConfig.bankAccountInfo; document.getElementById("payDepositorName").value = userSession.name || ""; document.getElementById("payTokenResultBox").style.display = "none"; document.getElementById("paidUpgradeModal").classList.add("open"); }
