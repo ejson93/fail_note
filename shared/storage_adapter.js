@@ -795,7 +795,7 @@
       return target;
     }
 
-    async callGeminiAI({ memberId, prompt, parts, jsonMode = true, localApiKey = "", model = "gemini-2.5-flash" }) {
+    async callGeminiAI({ memberId, prompt, parts, jsonMode = true, localApiKey = "", model = "gemini-3.5-flash-lite" }) {
       if (this.serverUrl && this.serverUrl.startsWith("https://")) {
         const res = await this._remotePost("aiProxy", { memberId, prompt, parts, jsonMode });
         if (res && res.ok) return { ok: true, text: res.text, via: "server_proxy" };
