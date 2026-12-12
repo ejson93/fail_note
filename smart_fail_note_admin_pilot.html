@@ -1,0 +1,1175 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#1e1b4b" />
+  <title>[관리자용 파일럿 v09] 스마트 오답노트 · ejson93@gmail.com 통합 통제 센터</title>
+  <script src="./shared/curriculum_engine.js"></script>
+  <script src="./shared/storage_adapter.js"></script>
+  <style>
+    :root {
+      --primary: #4338ca;
+      --primary-light: #eef2ff;
+      --secondary: #0ea5e9;
+      --accent: #7c3aed;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #cbd5e1;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Noto Sans KR", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: 84px;
+    }
+    header {
+      position: sticky; top: 0; z-index: 30;
+      background: linear-gradient(135deg, #1e1b4b, #3730a3);
+      color: #fff; padding: 12px 14px 10px;
+      box-shadow: 0 4px 12px rgba(30, 27, 75, 0.25);
+    }
+    .header-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 6px; flex-wrap: wrap; }
+    .app-title { font-size: 15px; font-weight: 800; letter-spacing: -0.3px; }
+    .header-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .admin-pill { background: #f59e0b; color: #0f172a; padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 800; }
+    .alert-pill { background: #ef4444; color: #fff; padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 800; cursor: pointer; }
+    .pay-pill { background: #10b981; color: #fff; padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 800; cursor: pointer; }
+
+    .school-banner {
+      background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.22);
+      border-radius: 10px; padding: 8px 12px; display: flex; justify-content: space-between;
+      align-items: center; font-size: 12px; cursor: pointer; gap: 8px;
+    }
+    .school-banner span.tag { background: #fff; color: var(--primary); padding: 2px 8px; border-radius: 6px; font-weight: 700; font-size: 11px; white-space: nowrap; }
+
+    main { max-width: 940px; margin: 0 auto; padding: 14px; }
+    .tab-page { display: none; }
+    .tab-page.active { display: block; animation: fadeIn 0.18s ease; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 15px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(0,0,0,0.04); }
+    .card-title { font-size: 15px; font-weight: 800; margin: 0 0 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 5px; }
+    input, select, textarea {
+      width: 100%; padding: 9px 12px; border: 1px solid var(--border); border-radius: 10px;
+      font-size: 13px; font-family: inherit; background: #fff; color: var(--text); margin-bottom: 10px;
+    }
+    textarea { min-height: 76px; resize: vertical; line-height: 1.5; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    @media (max-width: 600px) { .grid-3, .grid-4 { grid-template-columns: 1fr 1fr; } }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      width: 100%; padding: 9px 12px; border: none; border-radius: 10px;
+      font-size: 12.5px; font-weight: 700; cursor: pointer; transition: 0.15s; text-decoration: none;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-ai { background: linear-gradient(135deg, #6366f1, #0ea5e9); color: #fff; }
+    .btn-prep { background: linear-gradient(135deg, #7c3aed, #db2777); color: #fff; }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-warning { background: var(--warning); color: #fff; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-outline { background: #fff; border: 1px solid var(--border); color: var(--text); }
+    .btn-sm { padding: 6px 10px; font-size: 11.5px; width: auto; }
+
+    .badge { display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; }
+    .b-subj { background: #e0e7ff; color: #3730a3; }
+    .b-book { background: #ecfeff; color: #0e7490; }
+    .b-red { background: #fee2e2; color: #b91c1c; }
+    .b-yellow { background: #fef3c7; color: #b45309; }
+    .b-green { background: #d1fae5; color: #047857; }
+    .b-purple { background: #f3e8ff; color: #6b21a8; }
+    .b-dark { background: #1e293b; color: #fff; }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 12px; }
+    @media (max-width: 600px) { .kpi-grid { grid-template-columns: repeat(3, 1fr); } }
+    .kpi-box { background: #f8fafc; border: 1px solid var(--border); border-radius: 10px; padding: 10px 6px; text-align: center; }
+    .kpi-num { font-size: 18px; font-weight: 800; color: var(--primary); }
+    .kpi-lbl { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+    .member-row {
+      border: 1.5px solid var(--border); border-radius: 12px; padding: 12px;
+      margin-bottom: 10px; background: #fff; display: flex;
+      justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap;
+    }
+    .member-row.pending-highlight { border-color: #f59e0b; background: #fffbeb; }
+    .member-row.paid-highlight { border-color: #10b981; background: #f0fdf4; }
+
+    .folder-tree {
+      background: #0f172a; color: #e2e8f0; border-radius: 10px; padding: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;
+      line-height: 1.65; overflow-x: auto; white-space: pre; margin-bottom: 10px;
+    }
+
+    .sub-tabs {
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px;
+      background: #e2e8f0; padding: 4px; border-radius: 10px; margin-bottom: 12px;
+    }
+    .sub-tabs button {
+      border: none; background: none; padding: 9px 6px; border-radius: 8px;
+      font-size: 12px; font-weight: 700; color: var(--muted); cursor: pointer;
+    }
+    .sub-tabs button.active { background: #fff; color: var(--primary); box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+
+    .docs-link-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+    @media (max-width: 560px) { .docs-link-grid { grid-template-columns: 1fr 1fr; } }
+    .docs-chip {
+      display: flex; align-items: center; justify-content: center; gap: 5px; padding: 9px 8px;
+      background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 10px;
+      color: #1d4ed8; font-size: 12px; font-weight: 700; text-decoration: none;
+    }
+
+    nav.bottom-nav {
+      position: fixed; bottom: 0; left: 0; right: 0; background: #fff;
+      border-top: 1px solid var(--border); display: grid; grid-template-columns: repeat(5, 1fr); height: 66px; z-index: 40;
+    }
+    nav.bottom-nav button {
+      border: none; background: none; display: flex; flex-direction: column; align-items: center;
+      justify-content: center; font-size: 10px; font-weight: 600; color: var(--muted); gap: 3px; cursor: pointer;
+    }
+    nav.bottom-nav button.active { color: var(--primary); font-weight: 800; }
+    nav.bottom-nav button span.ico { font-size: 17px; }
+
+    #toastBox {
+      position: fixed; top: 76px; left: 50%; transform: translateX(-50%);
+      z-index: 130; width: 92%; max-width: 460px; display: flex; flex-direction: column; gap: 8px; pointer-events: none;
+    }
+    .app-toast {
+      background: #0f172a; color: #fff; padding: 12px 15px; border-radius: 12px;
+      font-size: 13px; font-weight: 600; line-height: 1.45; box-shadow: 0 10px 25px rgba(15, 23, 42, 0.25);
+      border-left: 4px solid var(--success); white-space: pre-line;
+    }
+    .app-toast.error { border-left-color: var(--danger); }
+    .app-toast.info { border-left-color: var(--secondary); }
+
+    .modal-backdrop {
+      display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.6);
+      z-index: 110; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      background: #fff; border-radius: 16px; max-width: 540px; width: 100%;
+      padding: 18px; box-shadow: 0 20px 35px rgba(0, 0, 0, 0.2); max-height: 86vh; overflow-y: auto;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="header-top">
+    <div class="app-title">🛡️ [관리자 v09] ejson93@gmail.com Google Docs · 교육과정 통제 센터</div>
+    <div class="header-actions">
+      <span class="admin-pill">ADMIN</span>
+      <span class="alert-pill" id="headerPendingBadge" onclick="switchTab('admin'); switchAdminSub('members')">승인대기 0</span>
+      <span class="pay-pill" id="headerPaymentBadge" onclick="switchTab('admin'); switchAdminSub('payments')">입금대기 0</span>
+    </div>
+  </div>
+  <div class="school-banner" onclick="switchTab('drive')">
+    <div>
+      <strong id="headerMasterFolder">📁 운영자 Drive(ejson93@gmail.com): SmartNote_Master_DB</strong>
+      <div id="headerAdapterStatus" style="font-size:11.5px; opacity:0.9; margin-top:2px;">현재 모드: Google Docs 무서버 (추후 Cloud REST API 1:1 교체 대응)</div>
+    </div>
+    <span class="tag">서버·Docs 설정</span>
+  </div>
+</header>
+
+<div id="toastBox"></div>
+
+<!-- 범용 모달 -->
+<div class="modal-backdrop" id="appModal">
+  <div class="modal-card">
+    <h3 style="margin:0 0 8px; font-size:16px;" id="modalTitle">알림</h3>
+    <p style="margin:0 0 12px; font-size:13px; color:var(--muted); white-space:pre-line;" id="modalDesc"></p>
+    <div id="modalInputsWrap"></div>
+    <div class="grid-2" style="margin-top:8px;">
+      <button type="button" class="btn btn-outline" id="modalCancelBtn">취소</button>
+      <button type="button" class="btn btn-primary" id="modalConfirmBtn">확인</button>
+    </div>
+  </div>
+</div>
+
+<!-- 승인 키 모달 -->
+<div class="modal-backdrop" id="tokenDisplayModal">
+  <div class="modal-card">
+    <h3 style="margin:0 0 8px; font-size:16px;" id="tokenModalTitle">🔑 승인 키 발급 완료</h3>
+    <p style="margin:0 0 10px; font-size:12.5px; color:var(--muted); line-height:1.5;" id="tokenModalDesc"></p>
+    <textarea id="tokenModalTextarea" readonly style="font-family:monospace; font-size:11.5px; min-height:95px; background:#f8fafc;"></textarea>
+    <div class="grid-2">
+      <button type="button" class="btn btn-outline" onclick="document.getElementById('tokenDisplayModal').classList.remove('open')">닫기</button>
+      <button type="button" class="btn btn-primary" onclick="copyTextFallback(document.getElementById('tokenModalTextarea').value, '🔑 승인 키가 복사되었습니다!')">📋 승인 키 복사</button>
+    </div>
+  </div>
+</div>
+
+<!-- 회원 폴더 상세 조회 모달 -->
+<div class="modal-backdrop" id="memberDetailModal">
+  <div class="modal-card" style="max-width:600px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+      <h3 style="margin:0; font-size:16px;" id="memberDetailTitle">📂 회원 폴더 데이터</h3>
+      <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('memberDetailModal').classList.remove('open')">✕ 닫기</button>
+    </div>
+    <div id="memberDetailBody" style="font-size:13px;"></div>
+  </div>
+</div>
+
+<main>
+  <!-- =========================================================
+       탭 1: 회원 승인 · 30일 맛보기 · 유료 입금확인 통제
+  ========================================================= -->
+  <section id="tab-admin" class="tab-page active">
+    <div class="card">
+      <div class="card-title">
+        <span>👥 서버 승인 회원 관리 · 30일 맛보기 · 입금 확인 유료 해제</span>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-ai btn-sm" onclick="importUserTokenModal()">📥 코드접수(REQ·PAY·SYNC)</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="generateInviteCode()">🎟️ 초대코드</button>
+          <button type="button" class="btn btn-success btn-sm" onclick="pollRemoteNow(true)">🔄 서버 동기화</button>
+        </div>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-box"><div class="kpi-num" id="kpiTotal">0</div><div class="kpi-lbl">전체 회원</div></div>
+        <div class="kpi-box"><div class="kpi-num" id="kpiTrial" style="color:var(--primary);">0</div><div class="kpi-lbl">🎁 맛보기</div></div>
+        <div class="kpi-box"><div class="kpi-num" id="kpiPaid" style="color:var(--success);">0</div><div class="kpi-lbl">💎 유료</div></div>
+        <div class="kpi-box"><div class="kpi-num" id="kpiPending" style="color:var(--warning);">0</div><div class="kpi-lbl">🟡 승인대기</div></div>
+        <div class="kpi-box"><div class="kpi-num" id="kpiPayWait" style="color:var(--danger);">0</div><div class="kpi-lbl">💳 입금대기</div></div>
+      </div>
+
+      <div class="sub-tabs">
+        <button type="button" class="active" data-adsub="members" onclick="switchAdminSub('members')">👥 회원 승인 · 체험/유료 관리</button>
+        <button type="button" data-adsub="payments" onclick="switchAdminSub('payments')">💳 입금 확인 대기 큐</button>
+      </div>
+
+      <!-- 회원 관리 -->
+      <div id="adminSub-members">
+        <div id="inviteCodesBox" style="margin-bottom:10px; font-size:12px;"></div>
+        <div class="grid-2" style="margin-bottom:8px;">
+          <select id="adminMemberFilterStatus" onchange="renderAdminMembers()">
+            <option value="ALL">전체 상태 보기</option>
+            <option value="pending">🟡 승인 대기중만</option>
+            <option value="active">🟢 승인(활성) 회원만</option>
+            <option value="suspended">⛔ 접근 중지 회원만</option>
+          </select>
+          <input type="text" id="adminMemberSearch" placeholder="회원번호, 이름, 학교명 검색" oninput="renderAdminMembers()" />
+        </div>
+        <div id="adminMemberListContainer"></div>
+      </div>
+
+      <!-- 입금 확인 대기 큐 (요구사항 #5) -->
+      <div id="adminSub-payments" style="display:none;">
+        <div style="background:#f0fdf4; border:1px solid #86efac; border-radius:10px; padding:10px 12px; font-size:12.5px; color:#166534; margin-bottom:10px; line-height:1.5;">
+          <strong>💳 입금 확인 워크플로우:</strong> 학생이 무료 맛보기(30일) 종료 후 무통장 입금을 신청하면 아래 대기 목록과 관리자 Google Docs(<code>02_입금대기_유료전환_장부</code>)에 자동 적재됩니다. 통장 입금 확인 후 <strong>[✅ 입금확인 · 유료 해제]</strong>를 누르면 학생 앱의 족보·시험대비 잠금이 즉시 풀립니다!
+        </div>
+        <div id="paymentQueueContainer"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =========================================================
+       탭 2: Google Docs 마스터 DB & 추후 서버 전환 설정
+  ========================================================= -->
+  <section id="tab-drive" class="tab-page">
+    <div class="card">
+      <div class="card-title">
+        <span>☁️ Google Docs 무서버 연동 & 추후 클라우드 서버 전환</span>
+        <span class="badge b-green" id="driveStatusBadge">StorageAdapter 활성</span>
+      </div>
+
+      <div style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:12px; padding:12px; margin-bottom:12px;">
+        <div style="font-size:13px; font-weight:800; color:#166534; margin-bottom:6px;">🌐 운영자 계정(ejson93@gmail.com) Google Apps Script → Google Docs 무서버 운영</div>
+        <div style="font-size:12px; color:#15803d; line-height:1.55; margin-bottom:8px;">
+          반드시 <strong>ejson93@gmail.com</strong> 계정으로 <code>script.google.com</code>에 로그인해 <code>server/Code.gs</code>를 웹 앱(액세스: <strong>모든 사용자</strong>)으로 배포하세요. 약관에 동의한 학생들의 오답·시험지·요약·입금장부가 학생 드라이브가 아닌 <strong>ejson93@gmail.com</strong> 마스터 폴더(<code>SmartNote_Master_DB</code>)에 자동 저장됩니다.
+        </div>
+        <label style="color:#166534;">Apps Script 웹앱 URL (https://script.google.com/macros/s/.../exec)</label>
+        <input type="text" id="syncServerUrlInput" placeholder="https://script.google.com/macros/s/.../exec" onchange="saveDriveConfig()" style="background:#fff;" />
+        <div class="grid-3">
+          <button type="button" class="btn btn-primary btn-sm" style="width:100%;" onclick="copyServerConnectCode()">🔗 학생 연결코드(SERVER)</button>
+          <button type="button" class="btn btn-ai btn-sm" style="width:100%;" onclick="copyStudentShareLink()">🌐 학생 접속 링크 복사</button>
+          <button type="button" class="btn btn-success btn-sm" style="width:100%;" onclick="pollRemoteNow(true)">🔄 연결 테스트·동기화</button>
+        </div>
+      </div>
+
+      <!-- Google Docs 바로 열기 링크 (연결 시 활성화) -->
+      <div id="docsQuickLinksWrap" style="display:none;">
+        <label>📄 관리자 Google Docs · Drive 폴더 바로 열기</label>
+        <div class="docs-link-grid" id="docsQuickLinksGrid"></div>
+      </div>
+
+      <div class="grid-2">
+        <div>
+          <label>저장소 어댑터 모드 (추후 서버 전환 스위치)</label>
+          <select id="adapterModeSelect" onchange="saveDriveConfig()">
+            <option value="google_docs_apps_script">GoogleDocsAppsScriptAdapter (현재 무서버 · 비용 0원)</option>
+            <option value="cloud_rest_api">CloudRestApiAdapter (추후 클라우드 서버 전환 시)</option>
+          </select>
+        </div>
+        <div>
+          <label>추후 클라우드 API Base URL (서버 도입 시 입력)</label>
+          <input type="text" id="cloudApiBaseUrlInput" placeholder="예: https://api.smartfailnote.kr" onchange="saveDriveConfig()" />
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div>
+          <label>무통장 입금 안내 계좌 (학생 유료 신청창 표시)</label>
+          <input type="text" id="bankAccountInput" onchange="saveDriveConfig()" />
+        </div>
+        <div>
+          <label>마스터 폴더명</label>
+          <input type="text" id="masterFolderNameInput" value="SmartNote_Master_DB" onchange="saveDriveConfig()" />
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-bottom:10px;">
+        <button type="button" class="btn btn-success btn-sm" style="width:100%;" onclick="exportAllMasterBackup()">⬇️ 전체 마스터 JSON 백업</button>
+        <button type="button" class="btn btn-prep btn-sm" style="width:100%;" onclick="exportCloudMigrationBundle()">☁️ Cloud DB 마이그레이션 번들</button>
+      </div>
+
+      <label>📁 Google Drive · Google Docs 마스터 폴더 실시간 구조</label>
+      <div class="folder-tree" id="masterFolderTree"></div>
+    </div>
+  </section>
+
+  <!-- =========================================================
+       탭 3: 중앙 문제은행(정답률·상위%) & 시험지 검수/족보 승격
+  ========================================================= -->
+  <section id="tab-bank-exam" class="tab-page">
+    <div class="card">
+      <div class="card-title">
+        <span>🧬 과목·난이도별 중앙 문제은행 & 시험지 족보 검수</span>
+      </div>
+      <div class="sub-tabs">
+        <button type="button" class="active" data-besub="bank" onclick="switchBankExamSub('bank')">🧬 중앙 문제은행 · 정답률 통계</button>
+        <button type="button" data-besub="exams" onclick="switchBankExamSub('exams')">📄 업로드 시험지 검수 · 족보 승격</button>
+      </div>
+
+      <div id="beSub-bank">
+        <div class="grid-3" style="margin-bottom:8px;">
+          <select id="adminBankSubj" onchange="renderAdminQuestionBank()">
+            <option value="ALL">전체 과목</option>
+            <option value="통합사회1·2">통합사회1·2</option>
+            <option value="한국사1·2">한국사1·2</option>
+            <option value="공통수학1·2">공통수학1·2</option>
+            <option value="공통영어1·2">공통영어1·2</option>
+            <option value="통합과학1·2">통합과학1·2</option>
+            <option value="공통국어1·2">공통국어1·2</option>
+          </select>
+          <select id="adminBankPub" onchange="renderAdminQuestionBank()">
+            <option value="ALL">전체 출판사</option>
+            <option value="비상교육">비상교육</option>
+            <option value="미래엔">미래엔</option>
+            <option value="천재교과서">천재교과서</option>
+            <option value="신사고">신사고</option>
+            <option value="동아출판">동아출판</option>
+            <option value="능률(김)">능률(김)</option>
+            <option value="지학사">지학사</option>
+          </select>
+          <select id="adminBankDiff" onchange="renderAdminQuestionBank()">
+            <option value="ALL">전체 난이도</option>
+            <option value="하">하</option><option value="중">중</option><option value="상">상</option><option value="최상">최상</option>
+          </select>
+        </div>
+        <div id="adminBankList"></div>
+      </div>
+
+      <div id="beSub-exams" style="display:none;">
+        <div style="font-size:12.5px; color:var(--muted); margin-bottom:10px;">
+          학생이 업로드한 시험지를 검수하고 <strong>[✅ 검수 승인 · 족보/문제은행 승격]</strong>을 누르면 모든 분할 문항이 학교 족보·쌍둥이·시험대비 문제은행에 즉시 반영됩니다.
+        </div>
+        <div id="adminExamPapersList"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =========================================================
+       탭 4: 고밀도 단원 요약 Docs 편집 & 학교·학년 코호트 집계
+  ========================================================= -->
+  <section id="tab-summary" class="tab-page">
+    <div class="card">
+      <div class="card-title">
+        <span>📖 고밀도 시험대비 단원 요약 (3중 근거 Google Docs 관리)</span>
+      </div>
+      <div class="sub-tabs">
+        <button type="button" class="active" data-smsub="editor" onclick="switchSummarySub('editor')">✍️ 요약 작성 · Google Docs 배포</button>
+        <button type="button" data-smsub="cohort" onclick="switchSummarySub('cohort')">📊 학교·학년 익명 취약단원 집계</button>
+      </div>
+
+      <div id="smSub-editor">
+        <div class="grid-4">
+          <input type="text" id="smSchool" value="공통" placeholder="학교명 (또는 공통)" />
+          <input type="text" id="smGrade" value="1학년" placeholder="학년" />
+          <input type="text" id="smSubject" value="통합사회1·2" placeholder="과목 (예: 통합사회1·2)" />
+          <input type="text" id="smPublisher" value="비상교육" placeholder="출판사 (예: 비상교육)" />
+        </div>
+        <input type="text" id="smUnit" placeholder="단원명" value="3단원. 인권 보장과 헌법·사회 정의와 불평등" />
+        <label>📌 1단계: 핵심 요약 (A4 반페이지 압축본 — 기본 노출)</label>
+        <textarea id="smCoreSummary" placeholder="시험 직전 1분 만에 보는 단원 핵심 요약"></textarea>
+        <label>🏫 2단계 심화 요약 — 해당 학교 수업 핵심 포인트</label>
+        <textarea id="smSchoolFocus" placeholder="선생님이 강조한 개념, 프린트 핵심 포인트"></textarea>
+        <label>2️⃣ 최근 5년(2022~2026) 수능·평가원 빈출 내용</label>
+        <textarea id="smSuneung5yr" placeholder="최근 5개년 수능·모평에서 반복 출제된 핵심 내용"></textarea>
+        <label>3️⃣ 학교 최근 5년 내신 시험 빈출 내용 & 함정</label>
+        <textarea id="smSchool5yr" placeholder="우리 학교 최근 5년 기출에서 자주 나온 유형과 함정 선지"></textarea>
+        <label>4️⃣ 서술형 필수 키워드</label>
+        <input type="text" id="smEssayKeywords" placeholder="쉼표(,)로 구분된 서술형 채점 키워드" />
+        <button type="button" class="btn btn-primary" style="margin-bottom:14px;" onclick="saveAdminUnitSummary()">💾 고밀도 단원 요약 저장 & Google Docs 생성</button>
+
+        <label>📚 배포 중인 고밀도 단원 요약 목록</label>
+        <div id="adminSummariesList"></div>
+      </div>
+
+      <div id="smSub-cohort" style="display:none;">
+        <div id="cohortAnalyticsBox" style="margin-bottom:14px;"></div>
+        <label>📊 출판사별 오답률 · 시험 출제 유형 비교 분석 (v09)</label>
+        <select id="adminPubCmpSubj" onchange="renderCohortAnalytics()">
+          <option value="ALL">전체 과목 종합 비교</option>
+          <option value="통합사회1·2">통합사회1·2</option>
+          <option value="한국사1·2">한국사1·2</option>
+          <option value="공통수학1·2">공통수학1·2</option>
+          <option value="공통영어1·2">공통영어1·2</option>
+          <option value="통합과학1·2">통합과학1·2</option>
+        </select>
+        <div id="adminPublisherCompareBox" style="margin-bottom:14px;"></div>
+        <label>🏫 학교별 교육과정 · 교과서 출판사 매칭 마스터 DB (07_학교별_교육과정_출판사DB)</label>
+        <div id="adminSchoolCurriculaList"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =========================================================
+       탭 5: 오류 신고 CS · 그림 매뉴얼 · 안티그래비티 연계
+  ========================================================= -->
+  <section id="tab-cs" class="tab-page">
+    <div class="card">
+      <div class="card-title">
+        <span>🚨 문항 오류 신고 & 저작권 CS 접수함</span>
+        <span class="badge b-red" id="openErrorBadge">미처리 0건</span>
+      </div>
+      <div id="errorReportsList"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">📖 워크플로우 그림 매뉴얼 & 안티그래비티 코드 생성 패키지</div>
+      <p style="font-size:13px; color:var(--muted); margin:0 0 12px; line-height:1.55;">
+        초보자용 화면 클릭 위치 그림 매뉴얼과, 추후 클라우드 서버 전환 및 기능 확장을 위해 안티그래비티(Antigravity)에 바로 제공할 수 있는 표준 워크플로우 스펙 파일입니다.
+      </p>
+      <div class="grid-2">
+        <a href="./manual/smart_fail_note_pilot_manual.html" target="_blank" class="btn btn-primary">📖 6대 워크플로우 그림 매뉴얼 열기</a>
+        <a href="./antigravity_specs/ANTIGRAVITY_WORKFLOW_SPEC.md" target="_blank" class="btn btn-ai">🤖 안티그래비티 개발 스펙(MD) 열기</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<nav class="bottom-nav">
+  <button type="button" class="active" data-tab="admin" onclick="switchTab('admin')"><span class="ico">👥</span>승인·입금</button>
+  <button type="button" data-tab="drive" onclick="switchTab('drive')"><span class="ico">☁️</span>Docs·서버</button>
+  <button type="button" data-tab="bank-exam" onclick="switchTab('bank-exam')"><span class="ico">🧬</span>은행·시험지</button>
+  <button type="button" data-tab="summary" onclick="switchTab('summary')"><span class="ico">📖</span>요약·코호트</button>
+  <button type="button" data-tab="cs" onclick="switchTab('cs')"><span class="ico">🚨</span>CS·매뉴얼</button>
+</nav>
+
+<script>
+const { OWNER_GOOGLE_ACCOUNT, UnifiedStorageAdapter, computeEntitlement } = window.SmartNoteCore;
+const adapter = new UnifiedStorageAdapter({ mode: "google_docs_apps_script" });
+let registry = adapter.getLocalRegistry();
+let adminPollTimer = null;
+
+function encodeToken(prefix, obj) {
+  const bytes = new TextEncoder().encode(JSON.stringify(obj));
+  let bin = ""; bytes.forEach(b => { bin += String.fromCharCode(b); });
+  return prefix + btoa(bin);
+}
+function decodeToken(tokenStr, prefix) {
+  const b64 = String(tokenStr || "").trim().replace(new RegExp("^" + prefix), "");
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+
+function notifyUser(msg, type = "success") {
+  const box = document.getElementById("toastBox");
+  if (!box) return;
+  const el = document.createElement("div");
+  el.className = `app-toast ${type}`;
+  el.textContent = msg;
+  box.appendChild(el);
+  setTimeout(() => { el.style.opacity = "0"; setTimeout(() => el.remove(), 250); }, 3600);
+}
+
+function copyTextFallback(text, msg) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => notifyUser(msg, "success")).catch(() => legacyCopy(text, msg));
+    return;
+  }
+  legacyCopy(text, msg);
+}
+function legacyCopy(text, msg) {
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select();
+    document.execCommand("copy"); document.body.removeChild(ta);
+    notifyUser(msg, "success");
+  } catch (e) { notifyUser("텍스트를 직접 선택해 복사해 주세요.", "info"); }
+}
+
+function openCustomModal({ title, desc, inputs = [], showCancel = true, confirmText = "확인" }) {
+  return new Promise((resolve) => {
+    const bd = document.getElementById("appModal");
+    document.getElementById("modalTitle").textContent = title;
+    document.getElementById("modalDesc").textContent = desc;
+    const cBtn = document.getElementById("modalConfirmBtn");
+    const xBtn = document.getElementById("modalCancelBtn");
+    cBtn.textContent = confirmText;
+    xBtn.style.display = showCancel ? "inline-flex" : "none";
+    document.getElementById("modalInputsWrap").innerHTML = inputs.map((inp, i) => `
+      <label>${inp.label || ""}</label>
+      <input type="${inp.type || 'text'}" id="m-inp-${i}" value="${String(inp.value || '').replace(/"/g, '&quot;')}" placeholder="${inp.placeholder || ''}" />
+    `).join("");
+    bd.classList.add("open");
+    const done = (v) => { bd.classList.remove("open"); cBtn.onclick = null; xBtn.onclick = null; resolve(v); };
+    xBtn.onclick = () => done(null);
+    cBtn.onclick = () => done(inputs.length === 0 ? true : inputs.map((_, i) => document.getElementById(`m-inp-${i}`).value));
+  });
+}
+
+function initAdminApp() {
+  registry = adapter.getLocalRegistry();
+  adapter.configure({
+    mode: registry.adminConfig?.adapterMode || "google_docs_apps_script",
+    serverUrl: registry.adminConfig?.syncServerUrl || "",
+    apiBaseUrl: registry.adminConfig?.cloudApiBaseUrl || ""
+  });
+
+  if (adapter.channel) {
+    adapter.channel.onmessage = (ev) => {
+      registry = adapter.getLocalRegistry();
+      if (ev.data?.type === "USER_ACCESS_REQUEST" && ev.data.payload) {
+        notifyUser(`🔔 새 승인 요청 도착: ${ev.data.payload.name} (${ev.data.payload.schoolName})`, "info");
+      } else if (ev.data?.type === "PAYMENT_REQUESTED" && ev.data.payload) {
+        notifyUser(`💳 유료 입금 신청 도착: ${ev.data.payload.depositorName} (${ev.data.payload.planMonths}개월)`, "info");
+      }
+      renderAllAdminViews();
+    };
+  }
+  window.addEventListener("storage", () => {
+    registry = adapter.getLocalRegistry();
+    renderAllAdminViews();
+  });
+
+  // v7의 setInterval 누수 버그 수정: 앱 초기화 시 단 1회만 폴링 등록!
+  if (adminPollTimer) clearInterval(adminPollTimer);
+  adminPollTimer = setInterval(() => {
+    if (registry.adminConfig?.syncServerUrl?.startsWith("https://")) {
+      pollRemoteNow(false);
+    }
+  }, 5000);
+
+  renderAllAdminViews();
+}
+
+async function persistRegistry(pushRemote = true) {
+  await adapter.saveRegistry(registry, pushRemote);
+  renderAllAdminViews();
+}
+
+async function pollRemoteNow(showToast = false) {
+  const url = registry.adminConfig?.syncServerUrl || "";
+  if (!url.startsWith("https://")) {
+    if (showToast) notifyUser("먼저 [Docs·서버] 탭에서 Apps Script 웹앱 URL(/exec)을 입력해 주세요.", "error");
+    return;
+  }
+  if (url.endsWith("/dev")) {
+    if (showToast) notifyUser("/dev 테스트 주소가 아닌 '/exec' 배포 URL을 입력해 주세요.", "error");
+    return;
+  }
+  adapter.configure({ serverUrl: url });
+  const data = await adapter.pullRemoteRegistry();
+  if (!data) {
+    if (showToast) notifyUser("서버 연결에 실패했습니다. URL과 네트워크를 확인하세요.", "error");
+    return;
+  }
+  if (data.authWall) {
+    if (showToast) notifyUser("구글 로그인 화면이 반환되었습니다! script.google.com 배포 시 액세스 권한을 [모든 사용자]로 설정하세요.", "error");
+    return;
+  }
+  registry = adapter.getLocalRegistry();
+  renderAllAdminViews();
+  if (showToast) notifyUser("🔄 Google Drive/Docs 서버와 실시간 동기화 완료!", "success");
+}
+
+function renderAllAdminViews() {
+  const members = registry.members || [];
+  const payments = adapter.getLocalPayments();
+  const pendingCnt = members.filter(m => m.status === "pending").length;
+  const trialCnt = members.filter(m => m.status === "active" && computeEntitlement(m).tier === "trial").length;
+  const paidCnt = members.filter(m => m.status === "active" && computeEntitlement(m).tier === "paid").length;
+  const payWaitCnt = payments.filter(p => p.status === "pending").length;
+
+  document.getElementById("kpiTotal").textContent = members.length;
+  document.getElementById("kpiTrial").textContent = trialCnt;
+  document.getElementById("kpiPaid").textContent = paidCnt;
+  document.getElementById("kpiPending").textContent = pendingCnt;
+  document.getElementById("kpiPayWait").textContent = payWaitCnt;
+  document.getElementById("headerPendingBadge").textContent = `승인대기 ${pendingCnt}`;
+  document.getElementById("headerPaymentBadge").textContent = `입금대기 ${payWaitCnt}`;
+  document.getElementById("headerMasterFolder").textContent = `📁 운영자 Drive(${OWNER_GOOGLE_ACCOUNT}): ${registry.adminConfig?.masterFolderName || "SmartNote_Master_DB"}`;
+  document.getElementById("headerAdapterStatus").textContent =
+    registry.adminConfig?.adapterMode === "cloud_rest_api"
+      ? `현재 모드: Cloud REST API (${registry.adminConfig?.cloudApiBaseUrl || "미입력"})`
+      : `현재 모드: Google Docs 무서버 (${registry.adminConfig?.syncServerUrl ? "실시간 서버 연결됨" : "로컬/토큰 대기"})`;
+
+  document.getElementById("syncServerUrlInput").value = registry.adminConfig?.syncServerUrl || "";
+  document.getElementById("adapterModeSelect").value = registry.adminConfig?.adapterMode || "google_docs_apps_script";
+  document.getElementById("cloudApiBaseUrlInput").value = registry.adminConfig?.cloudApiBaseUrl || "";
+  document.getElementById("bankAccountInput").value = registry.adminConfig?.bankAccountInfo || "카카오뱅크 3333-00-0000000 (예금주: 스마트오답노트)";
+  document.getElementById("masterFolderNameInput").value = registry.adminConfig?.masterFolderName || "SmartNote_Master_DB";
+
+  document.getElementById("inviteCodesBox").innerHTML =
+    `<strong>🎟️ 초대 코드(즉시 승인):</strong> ` + (registry.inviteCodes || []).map(c => `<span class="badge b-subj" style="margin-right:4px;">${c}</span>`).join("");
+
+  renderDocsLinks();
+  renderAdminMembers();
+  renderPaymentQueue();
+  renderMasterFolderTree();
+  renderAdminQuestionBank();
+  renderAdminExamPapers();
+  renderAdminSummaries();
+  renderCohortAnalytics();
+  renderErrorReports();
+}
+
+function renderDocsLinks() {
+  const links = registry.docsLinks || {};
+  const wrap = document.getElementById("docsQuickLinksWrap");
+  const grid = document.getElementById("docsQuickLinksGrid");
+  const entries = [
+    ["📁 마스터 폴더", links.masterFolderUrl],
+    ["📋 회원 레지스트리 Docs", links.registryDocUrl],
+    ["💳 입금 장부 Docs", links.paymentDocUrl],
+    ["🧬 문제은행 폴더", links.bankFolderUrl],
+    ["📄 시험지 폴더", links.examFolderUrl],
+    ["📖 단원요약 Docs 폴더", links.summaryFolderUrl],
+    ["🏫 학교·출판사 DB Docs", links.curriculumDocUrl]
+  ].filter(x => x[1]);
+  if (entries.length === 0) { wrap.style.display = "none"; return; }
+  wrap.style.display = "block";
+  grid.innerHTML = entries.map(([label, url]) => `<a class="docs-chip" href="${url}" target="_blank">${label} ↗</a>`).join("");
+}
+
+function renderAdminMembers() {
+  const stFilter = document.getElementById("adminMemberFilterStatus").value;
+  const kw = document.getElementById("adminMemberSearch").value.trim().toLowerCase();
+  const list = (registry.members || []).filter(m => {
+    const okSt = stFilter === "ALL" || m.status === stFilter;
+    const okKw = !kw || (m.memberId || "").toLowerCase().includes(kw) || (m.name || "").toLowerCase().includes(kw) || (m.schoolName || "").toLowerCase().includes(kw);
+    return okSt && okKw;
+  });
+
+  const box = document.getElementById("adminMemberListContainer");
+  if (list.length === 0) {
+    box.innerHTML = `<div style="text-align:center; color:var(--muted); padding:22px; border:1px dashed var(--border); border-radius:12px; background:#f8fafc;">
+      등록된 회원이 없습니다. 학생용 앱에서 이용 승인 요청을 보내거나 [📥 코드접수]를 눌러주세요.
+    </div>`;
+    return;
+  }
+
+  box.innerHTML = list.map(m => {
+    const ent = computeEntitlement(m);
+    const stBadge = m.status === "active" ? `<span class="badge b-green">🟢 승인됨</span>` : (m.status === "pending" ? `<span class="badge b-yellow">🟡 승인대기</span>` : `<span class="badge b-red">⛔ 중지됨</span>`);
+    const tierBadge = m.status === "active"
+      ? `<span class="badge ${ent.tier === 'paid' ? 'b-green' : ent.tier === 'trial' ? 'b-subj' : 'b-red'}">${ent.label}</span>` : "";
+    const folder = adapter.getMemberData(m.memberId);
+    const allExams = adapter.getLocalExamPapers();
+    const myExamsCnt = Math.max(Number(m.contributedExamsCount) || 0, allExams.filter(ex => ex.uploaderMemberId === m.memberId).length);
+    const myNotesCnt = Math.max(Number(m.contributedNotesCount) || 0, (folder.notes || []).length);
+    const consentBadge = m.driveStorageConsent
+      ? `<span class="badge b-green">✅ ejson93 저장동의</span>`
+      : `<span class="badge b-red">⚠️ 약관미동의</span>`;
+    const contribBadge = (m.driveStorageConsent && myNotesCnt >= 1 && myExamsCnt >= 1)
+      ? `<span class="badge b-subj">🤝 공유해금 (오답${myNotesCnt}·시험지${myExamsCnt})</span>`
+      : `<span class="badge b-yellow">🔒 기여대기 (오답${myNotesCnt}/1·시험지${myExamsCnt}/1)</span>`;
+
+    return `
+      <div class="member-row ${m.status === 'pending' ? 'pending-highlight' : (ent.tier === 'paid' ? 'paid-highlight' : '')}">
+        <div style="flex:1; min-width:240px;">
+          <div style="font-size:14px; font-weight:800;">${m.name} <span class="badge b-purple">${m.memberId}</span> ${stBadge} ${tierBadge} ${consentBadge} ${contribBadge}</div>
+          <div style="font-size:12px; color:var(--muted); margin-top:3px;">${m.email} · ${m.schoolName} (${m.grade}) · 가입: ${m.joinedAt || "-"}</div>
+          <div style="font-size:11.5px; color:var(--primary); margin-top:3px; font-weight:600;">
+            📂 ${OWNER_GOOGLE_ACCOUNT}/Members/${m.memberId}/ · 오답 ${myNotesCnt}건 · 시험지 ${myExamsCnt}건 · 풀이 ${folder.solveLogs?.length || 0}건
+            ${m.noteDocUrl ? `· <a href="${m.noteDocUrl}" target="_blank" style="color:var(--primary);">📄 개인 Docs ↗</a>` : ""}
+          </div>
+        </div>
+        <div style="display:flex; gap:5px; flex-wrap:wrap;">
+          ${m.status !== "active" ? `<button type="button" class="btn btn-success btn-sm" onclick="approveMember('${m.memberId}')">✅ 승인(30일 맛보기)</button>` : ""}
+          ${m.status === "active" ? `<button type="button" class="btn btn-primary btn-sm" onclick="grantPaidDays('${m.memberId}', 30)">💎 +30일 유료</button>` : ""}
+          ${m.status === "active" ? `<button type="button" class="btn btn-outline btn-sm" onclick="simulateTrialExpire('${m.memberId}')">⏱️ 맛보기만료 테스트</button>` : ""}
+          ${m.status === "active" ? `<button type="button" class="btn btn-ai btn-sm" onclick="showApprovalTokenModal('${m.memberId}')">🔑 승인키</button>` : ""}
+          ${m.status === "active" ? `<button type="button" class="btn btn-warning btn-sm" onclick="suspendMember('${m.memberId}')">⛔ 중지</button>` : ""}
+          <button type="button" class="btn btn-outline btn-sm" onclick="openMemberFolderModal('${m.memberId}')">📂 폴더</button>
+          <button type="button" class="btn btn-danger btn-sm" onclick="deleteMember('${m.memberId}')">삭제</button>
+        </div>
+      </div>`;
+  }).join("");
+}
+
+async function approveMember(memberId) {
+  const m = registry.members.find(x => x.memberId === memberId);
+  if (!m) return;
+  const nowIso = new Date().toISOString();
+  m.status = "active";
+  m.approvedAt = nowIso.slice(0, 10);
+  if (!m.trialEndAt) {
+    m.trialStartAt = nowIso;
+    m.trialEndAt = new Date(Date.now() + 30 * 86400000).toISOString();
+    m.planTier = "trial";
+  }
+  registry.deletedIds = (registry.deletedIds || []).filter(id => id !== memberId);
+  await persistRegistry(true);
+  showApprovalTokenModal(memberId);
+  notifyUser(`✅ [${m.name}] 승인 완료! 30일 무료 맛보기가 시작되었습니다.`, "success");
+}
+
+async function grantPaidDays(memberId, days) {
+  const m = registry.members.find(x => x.memberId === memberId);
+  if (!m) return;
+  const baseMs = (m.paidUntil && new Date(m.paidUntil).getTime() > Date.now()) ? new Date(m.paidUntil).getTime() : Date.now();
+  m.status = "active";
+  m.planTier = "paid";
+  m.paidUntil = new Date(baseMs + days * 86400000).toISOString();
+  await persistRegistry(true);
+  notifyUser(`💎 [${m.name}] 유료 권한 +${days}일 해제 완료! (만료일: ${m.paidUntil.slice(0, 10)})`, "success");
+}
+
+async function simulateTrialExpire(memberId) {
+  const m = registry.members.find(x => x.memberId === memberId);
+  if (!m) return;
+  const yesterday = new Date(Date.now() - 86400000).toISOString();
+  m.planTier = "free";
+  m.trialEndAt = yesterday;
+  m.paidUntil = "";
+  await persistRegistry(true);
+  notifyUser(`⏱️ [${m.name}] 맛보기 만료(무료 등급)로 전환되었습니다. 학생 앱에서 족보·시험대비 잠금을 바로 확인해 보세요!`, "info");
+}
+
+async function suspendMember(memberId) {
+  const m = registry.members.find(x => x.memberId === memberId);
+  if (!m) return;
+  m.status = "suspended";
+  await persistRegistry(true);
+  notifyUser(`⛔ [${m.memberId}] 접근이 중지되었습니다.`, "info");
+}
+
+async function deleteMember(memberId) {
+  const m = registry.members.find(x => x.memberId === memberId);
+  if (!m) return;
+  const ok = await openCustomModal({ title: "🗑️ 회원 삭제", desc: `[${m.memberId}] ${m.name} 계정을 삭제할까요?`, confirmText: "삭제" });
+  if (!ok) return;
+  registry.members = registry.members.filter(x => x.memberId !== memberId);
+  registry.deletedIds = Array.from(new Set([...(registry.deletedIds || []), memberId]));
+  await persistRegistry(true);
+  notifyUser(`🗑️ [${memberId}] 회원이 삭제되었습니다.`, "info");
+}
+
+function showApprovalTokenModal(memberId) {
+  const m = registry.members.find(x => x.memberId === memberId);
+  if (!m) return;
+  const token = encodeToken("APPROVE-", {
+    type: "SMARTNOTE_APPROVAL_KEY",
+    memberId: m.memberId, name: m.name, email: m.email, sido: m.sido, sigungu: m.sigungu,
+    level: m.level, schoolName: m.schoolName, grade: m.grade, status: "active",
+    planTier: m.planTier, trialStartAt: m.trialStartAt, trialEndAt: m.trialEndAt, paidUntil: m.paidUntil,
+    driveStorageConsent: m.driveStorageConsent !== false,
+    noteDocUrl: m.noteDocUrl || "", syncServerUrl: registry.adminConfig?.syncServerUrl || ""
+  });
+  document.getElementById("tokenModalTitle").textContent = `🔑 [${m.memberId}] ${m.name} 승인 키`;
+  document.getElementById("tokenModalDesc").textContent = "실시간 서버 연결 시 자동 승인되며, 오프라인/분리된 창이면 아래 키를 학생 앱에 붙여넣으세요.";
+  document.getElementById("tokenModalTextarea").value = token;
+  document.getElementById("tokenDisplayModal").classList.add("open");
+}
+
+function renderPaymentQueue() {
+  const list = adapter.getLocalPayments();
+  const box = document.getElementById("paymentQueueContainer");
+  if (list.length === 0) {
+    box.innerHTML = `<div style="text-align:center; color:var(--muted); padding:20px;">현재 입금 대기 중인 신청 건이 없습니다.</div>`;
+    return;
+  }
+  box.innerHTML = list.map(p => `
+    <div class="member-row ${p.status === 'pending' ? 'pending-highlight' : 'paid-highlight'}">
+      <div>
+        <div style="font-size:14px; font-weight:800;">
+          입금자: ${p.depositorName} <span class="badge b-purple">${p.memberId}</span>
+          <span class="badge ${p.status === 'pending' ? 'b-yellow' : 'b-green'}">${p.status === 'pending' ? '⏳ 입금확인 대기' : '✅ 확인 완료'}</span>
+        </div>
+        <div style="font-size:12px; color:var(--muted); margin-top:3px;">
+          상품: <strong>${p.planMonths}개월 (${Number(p.amount || 0).toLocaleString()}원)</strong> · 학생: ${p.memberName} (${p.schoolName || "-"}) · 연락처: ${p.phone || "-"}
+        </div>
+      </div>
+      <div>
+        ${p.status === "pending"
+          ? `<button type="button" class="btn btn-success btn-sm" onclick="confirmDepositClick('${p.id}', ${p.planMonths || 1})">✅ 입금확인 → 유료 해제</button>`
+          : `<span class="badge b-green">완료 (${(p.confirmedAt || "").slice(0, 10)})</span>`}
+      </div>
+    </div>`).join("");
+}
+
+async function confirmDepositClick(paymentId, months) {
+  await adapter.confirmDeposit(paymentId, months);
+  registry = adapter.getLocalRegistry();
+  renderAllAdminViews();
+  notifyUser(`💎 입금 확인 완료! 학생의 유료 권한(+${months * 30}일)이 즉시 해제되었습니다.`, "success");
+}
+
+async function importUserTokenModal() {
+  const res = await openCustomModal({
+    title: "📥 학생 코드 통합 접수 (REQ · PAY · SYNC)",
+    desc: "학생 앱에서 복사한 REQ-(승인요청), PAY-(입금신청), SYNC-(학습데이터) 코드를 붙여넣으세요.",
+    inputs: [{ label: "코드 붙여넣기", placeholder: "REQ-... / PAY-... / SYNC-..." }],
+    confirmText: "접수하기"
+  });
+  if (!res || !res[0].trim()) return;
+  const raw = res[0].trim();
+  try {
+    if (raw.startsWith("REQ-")) {
+      const m = decodeToken(raw, "REQ-");
+      if (!registry.members.some(x => x.memberId === m.memberId)) registry.members.unshift({ ...m, status: "pending" });
+      await persistRegistry(true);
+      notifyUser(`📩 [${m.name}] 승인 요청 접수 완료! [✅ 승인]을 눌러주세요.`, "success");
+    } else if (raw.startsWith("PAY-")) {
+      const pay = decodeToken(raw, "PAY-");
+      await adapter.requestPaidPlan(pay);
+      renderAllAdminViews();
+      switchAdminSub("payments");
+      notifyUser(`💳 [${pay.depositorName}] 입금 신청 접수 완료!`, "success");
+    } else if (raw.startsWith("SYNC-")) {
+      const payload = decodeToken(raw, "SYNC-");
+      adapter.saveMemberDataLocal(payload.memberId, payload.data);
+      renderAllAdminViews();
+      notifyUser(`☁️ [${payload.memberId}] 학습 데이터 동기화 완료!`, "success");
+    } else {
+      throw new Error("REQ-, PAY-, SYNC- 중 하나로 시작해야 합니다.");
+    }
+  } catch (e) { notifyUser("코드 해석 오류: " + e.message, "error"); }
+}
+
+async function generateInviteCode() {
+  const code = "INV-2026-" + Math.random().toString(36).substring(2, 6).toUpperCase();
+  registry.inviteCodes = registry.inviteCodes || [];
+  registry.inviteCodes.push(code);
+  await persistRegistry(true);
+  copyTextFallback(code, `🎟️ 초대 코드 [${code}] 발급 및 복사 완료!`);
+}
+
+function openMemberFolderModal(memberId) {
+  const m = registry.members.find(x => x.memberId === memberId);
+  const f = adapter.getMemberData(memberId);
+  document.getElementById("memberDetailTitle").textContent = `📂 Members/${memberId}/ (${m?.name || ""} · ${m?.schoolName || ""})`;
+  document.getElementById("memberDetailBody").innerHTML = `
+    <div style="margin-bottom:10px;">
+      <span class="badge b-subj">오답 ${f.notes?.length || 0}건</span>
+      <span class="badge b-purple">풀이로그 ${f.solveLogs?.length || 0}건</span>
+      ${m?.noteDocUrl ? `<a href="${m.noteDocUrl}" target="_blank" class="badge b-green" style="text-decoration:none;">📄 Google Docs 오답노트 열기 ↗</a>` : ""}
+    </div>
+    ${(f.notes || []).length === 0 ? `<div style="color:var(--muted);">저장된 오답이 없습니다.</div>` :
+      f.notes.slice(0, 8).map((n, i) => `
+        <div style="border:1px solid var(--border); border-radius:10px; padding:10px; margin-bottom:8px;">
+          <div style="font-size:12px; font-weight:700;">${i + 1}. [${n.subject}] ${n.unit} (난이도 ${n.difficulty || "중"})</div>
+          <div style="font-size:12.5px; margin-top:4px; white-space:pre-line;">${(n.question || "").slice(0, 150)}</div>
+        </div>`).join("")}`;
+  document.getElementById("memberDetailModal").classList.add("open");
+}
+
+// --------------------------------------------------------------------------
+// 탭 2: Drive & Docs 설정 / 마이그레이션
+// --------------------------------------------------------------------------
+async function saveDriveConfig() {
+  registry.adminConfig = registry.adminConfig || {};
+  registry.adminConfig.syncServerUrl = document.getElementById("syncServerUrlInput").value.trim();
+  registry.adminConfig.adapterMode = document.getElementById("adapterModeSelect").value;
+  registry.adminConfig.cloudApiBaseUrl = document.getElementById("cloudApiBaseUrlInput").value.trim();
+  registry.adminConfig.bankAccountInfo = document.getElementById("bankAccountInput").value.trim();
+  registry.adminConfig.masterFolderName = document.getElementById("masterFolderNameInput").value.trim() || "SmartNote_Master_DB";
+  adapter.configure({
+    mode: registry.adminConfig.adapterMode,
+    serverUrl: registry.adminConfig.syncServerUrl,
+    apiBaseUrl: registry.adminConfig.cloudApiBaseUrl
+  });
+  await persistRegistry(true);
+  notifyUser("☁️ 저장소·어댑터 설정이 저장되었습니다.", "success");
+}
+
+function copyServerConnectCode() {
+  const url = document.getElementById("syncServerUrlInput").value.trim();
+  if (!url.startsWith("https://")) { notifyUser("먼저 https:// 로 시작하는 Apps Script 웹앱 URL을 입력하세요.", "error"); return; }
+  copyTextFallback(encodeToken("SERVER-", { url }), "🔗 학생용 연결코드(SERVER-...)가 복사되었습니다!");
+}
+
+function copyStudentShareLink() {
+  const url = document.getElementById("syncServerUrlInput").value.trim();
+  if (!url.startsWith("https://")) { notifyUser("먼저 웹앱 URL을 입력해 주세요.", "error"); return; }
+  const base = window.location.href.replace("smart_fail_note_admin_pilot.html", "smart_fail_note_user_pilot.html").split("?")[0];
+  copyTextFallback(`${base}?server=${encodeURIComponent(url)}`, "🌐 서버 주소가 자동 입력되는 학생 접속 링크가 복사되었습니다!");
+}
+
+function renderMasterFolderTree() {
+  const root = registry.adminConfig?.masterFolderName || "SmartNote_Master_DB";
+  const bankCnt = adapter.getLocalQuestionBank().length;
+  const exCnt = adapter.getLocalExamPapers().length;
+  const smCnt = adapter.getLocalUnitSummaries().length;
+  const payCnt = adapter.getLocalPayments().length;
+  const errCnt = adapter.getLocalErrorReports().length;
+  const lines = [
+    `📁 ${OWNER_GOOGLE_ACCOUNT} / ${root}/ (운영자 중앙 Google Drive 마스터)`,
+    `├── 📄 01_회원_권한_레지스트리 (Google Docs + access_registry.json) — ${(registry.members || []).length}명`,
+    `├── 📄 02_입금대기_유료전환_장부 (Google Docs + payment_queue.json) — ${payCnt}건`,
+    `├── 📁 03_과목난이도별_문제은행/ (과목별 Docs + question_bank.json) — ${bankCnt}문항`,
+    `├── 📁 04_학교별_시험지_족보DB/ (원본 이미지 + 시험지 Docs) — ${exCnt}세트`,
+    `├── 📁 05_고밀도_단원요약_Docs/ (관리자 직접 편집 가능 Docs) — ${smCnt}건`,
+    `├── 📄 06_오류신고_CS접수 (Google Docs + error_reports.json) — ${errCnt}건`,
+    `├── 📄 07_학교별_교육과정_출판사DB (NEIS·홈페이지 매칭 Docs) — ${Object.keys(adapter.getLocalSchoolCurricula()).length}개 학교·학년`,
+    `├── 📁 99_AutoBackups/ (주간 자동 백업 스냅샷)`,
+    `└── 📁 Members/`
+  ];
+  (registry.members || []).forEach((m, i) => {
+    const last = i === registry.members.length - 1;
+    const f = adapter.getMemberData(m.memberId);
+    lines.push(`    ${last ? "└── " : "├── "}📂 ${m.memberId}/ [${m.name} · ${m.schoolName} · ${computeEntitlement(m).tier}] (오답 ${f.notes?.length || 0}건 + 개인 Docs + images/)`);
+  });
+  document.getElementById("masterFolderTree").textContent = lines.join("\n");
+}
+
+function downloadJson(obj, filename) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(obj, null, 2)], { type: "application/json" }));
+  a.download = filename;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  notifyUser(`⬇️ [${filename}] 다운로드 완료!`, "success");
+}
+
+function exportAllMasterBackup() {
+  const folders = {};
+  (registry.members || []).forEach(m => { folders[m.memberId] = adapter.getMemberData(m.memberId); });
+  downloadJson({
+    exportedAt: new Date().toISOString(),
+    registry,
+    payments: adapter.getLocalPayments(),
+    questionBank: adapter.getLocalQuestionBank(),
+    examPapers: adapter.getLocalExamPapers(),
+    unitSummaries: adapter.getLocalUnitSummaries(),
+    errorReports: adapter.getLocalErrorReports(),
+    memberFolders: folders
+  }, `SmartNote_Pilot_FullBackup_${new Date().toISOString().slice(0, 10)}.json`);
+}
+
+function exportCloudMigrationBundle() {
+  downloadJson({
+    targetSchema: "PostgreSQL_Redis_CloudStorage_v8",
+    users: registry.members || [],
+    subscriptions: adapter.getLocalPayments(),
+    questions: adapter.getLocalQuestionBank(),
+    exam_papers: adapter.getLocalExamPapers(),
+    unit_summaries: adapter.getLocalUnitSummaries()
+  }, `SmartNote_CloudDB_Migration_${new Date().toISOString().slice(0, 10)}.json`);
+}
+
+// --------------------------------------------------------------------------
+// 탭 3: 중앙 문제은행 & 시험지 검수/족보 승격
+// --------------------------------------------------------------------------
+function renderAdminQuestionBank() {
+  const subj = document.getElementById("adminBankSubj").value;
+  const pub = document.getElementById("adminBankPub")?.value || "ALL";
+  const diff = document.getElementById("adminBankDiff").value;
+  const list = adapter.getLocalQuestionBank().filter(q => (subj === "ALL" || q.subject === subj) && (pub === "ALL" || q.publisher === pub) && (diff === "ALL" || q.difficulty === diff));
+  const box = document.getElementById("adminBankList");
+  if (list.length === 0) { box.innerHTML = `<div style="color:var(--muted); padding:12px;">해당 조건의 문항이 없습니다.</div>`; return; }
+  box.innerHTML = list.map(q => `
+    <div class="member-row">
+      <div style="flex:1;">
+        <div style="font-size:12.5px; font-weight:800;">
+          <span class="badge b-subj">${q.subject}</span>
+          <span class="badge b-book">📚 ${q.publisher || "출판사 미지정"}</span>
+          <span class="badge b-dark">난이도 ${q.difficulty}</span>
+          <span class="badge b-purple">${q.attempts}명 풀이 · ${q.correctCount}명 정답 (${q.correctRate ?? "-"}% · 상위 ${q.topPercentIfCorrect ?? "-"}%)</span>
+        </div>
+        <div style="font-size:12px; color:var(--muted); margin-top:2px;">${q.unit}</div>
+        <div style="font-size:13px; margin-top:4px; white-space:pre-line;">${(q.question || "").slice(0, 180)}</div>
+        <div style="font-size:12px; color:var(--success); margin-top:4px; font-weight:700;">정답: ${q.answer}</div>
+      </div>
+    </div>`).join("");
+}
+
+function renderAdminExamPapers() {
+  const list = adapter.getLocalExamPapers();
+  const box = document.getElementById("adminExamPapersList");
+  if (list.length === 0) { box.innerHTML = `<div style="color:var(--muted); padding:12px;">업로드된 시험지가 없습니다.</div>`; return; }
+  box.innerHTML = list.map(ex => `
+    <div class="member-row ${ex.verified ? 'paid-highlight' : 'pending-highlight'}">
+      <div>
+        <div style="font-size:14px; font-weight:800;">
+          [${ex.schoolName} ${ex.grade}] ${ex.examTitle}
+          <span class="badge ${ex.verified ? 'b-green' : 'b-yellow'}">${ex.verified ? '✅ 검수완료·족보반영' : '⏳ 검수 대기'}</span>
+        </div>
+        <div style="font-size:12px; color:var(--muted); margin-top:3px;">
+          과목: ${ex.subject} · 분할 문항: ${(ex.questions || []).length}개 · 업로더: ${ex.uploaderMemberId || "-"}
+          ${ex.docUrl ? ` · <a href="${ex.docUrl}" target="_blank" style="color:var(--primary); font-weight:700;">📄 시험지 Docs 열기 ↗</a>` : ""}
+        </div>
+      </div>
+      <div>
+        ${!ex.verified
+          ? `<button type="button" class="btn btn-success btn-sm" onclick="verifyExamClick('${ex.id}')">✅ 검수 승인 · 족보/문제은행 승격</button>`
+          : `<span class="badge b-green">문제은행 통합됨</span>`}
+      </div>
+    </div>`).join("");
+}
+
+async function verifyExamClick(examId) {
+  await adapter.verifyExamPaper(examId);
+  renderAllAdminViews();
+  notifyUser("✅ 시험지 검수 승인 완료! 분할 문항들이 중앙 문제은행과 학교 족보에 자동 승격되었습니다.", "success");
+}
+
+// --------------------------------------------------------------------------
+// 탭 4: 고밀도 단원 요약 Docs 관리 & 코호트 집계
+// --------------------------------------------------------------------------
+async function saveAdminUnitSummary() {
+  const unit = document.getElementById("smUnit").value.trim();
+  const schoolFocus = document.getElementById("smSchoolFocus").value.trim();
+  if (!unit || !schoolFocus) { notifyUser("단원명과 학교 핵심 포인트를 입력해 주세요.", "error"); return; }
+  await adapter.saveUnitSummary({
+    schoolName: document.getElementById("smSchool").value.trim() || "공통",
+    grade: document.getElementById("smGrade").value.trim() || "1학년",
+    subject: document.getElementById("smSubject").value.trim() || "통합사회1·2",
+    publisher: document.getElementById("smPublisher")?.value.trim() || "비상교육",
+    unit,
+    coreSummary: document.getElementById("smCoreSummary").value.trim() || schoolFocus,
+    schoolFocus,
+    suneung5yr: document.getElementById("smSuneung5yr").value.trim() || "최근 5개년 수능 빈출 핵심 정리",
+    school5yr: document.getElementById("smSchool5yr").value.trim() || "최근 5년 학교 내신 기출 패턴 정리",
+    essayKeywords: document.getElementById("smEssayKeywords").value.trim() || "핵심 개념 키워드",
+    oxTraps: []
+  });
+  renderAdminSummaries();
+  notifyUser("📖 고밀도 단원 요약이 저장되고 Google Docs로 배포되었습니다!", "success");
+}
+
+function renderAdminSummaries() {
+  const list = adapter.getLocalUnitSummaries();
+  document.getElementById("adminSummariesList").innerHTML = list.map(s => `
+    <div class="member-row">
+      <div>
+        <div style="font-size:13.5px; font-weight:800;">[${s.schoolName} ${s.grade}] ${s.subject} · ${s.unit}</div>
+        <div style="font-size:12px; color:var(--muted); margin-top:3px;">갱신일: ${s.updatedAt || "-"} ${s.docUrl ? `· <a href="${s.docUrl}" target="_blank" style="color:var(--primary); font-weight:700;">📄 Google Docs 직접 편집 ↗</a>` : ""}</div>
+      </div>
+      <span class="badge b-green">학생 앱 배포중</span>
+    </div>`).join("");
+}
+
+function renderCohortAnalytics() {
+  const members = registry.members || [];
+  const unitWrong = {};
+  let totalLogs = 0;
+  members.forEach(m => {
+    const f = adapter.getMemberData(m.memberId);
+    (f.notes || []).forEach(n => { unitWrong[n.unit || "일반"] = (unitWrong[n.unit || "일반"] || 0) + 1; });
+    (f.solveLogs || []).forEach(l => { totalLogs++; if (!l.correct) unitWrong[l.unit || "일반"] = (unitWrong[l.unit || "일반"] || 0) + 1; });
+  });
+  const top = Object.entries(unitWrong).sort((a, b) => b[1] - a[1]).slice(0, 6);
+  document.getElementById("cohortAnalyticsBox").innerHTML = `
+    <div style="background:#f8fafc; border:1px solid var(--border); border-radius:12px; padding:14px; font-size:13px; line-height:1.7;">
+      <strong>📊 전체 익명 코호트 요약</strong><br/>
+      • 등록 회원: <strong>${members.length}명</strong> | 누적 풀이 로그: <strong>${totalLogs}건</strong> | 중앙 문제은행: <strong>${adapter.getLocalQuestionBank().length}문항</strong><br/>
+      • 취약 단원 TOP: ${top.length ? top.map(([u, c]) => `<span class="badge b-red" style="margin-right:4px;">${u} (${c}건)</span>`).join("") : "학생 풀이 데이터 누적 대기 중"}
+    </div>`;
+
+  // v09 출판사별 오답·시험유형 비교 테이블
+  const cmpSubj = document.getElementById("adminPubCmpSubj")?.value || "ALL";
+  const pubRows = window.SmartNoteCurriculum.computePublisherComparison(cmpSubj, adapter.getLocalQuestionBank(), adapter.getLocalExamPapers());
+  document.getElementById("adminPublisherCompareBox").innerHTML = pubRows.length === 0
+    ? `<div style="color:var(--muted); font-size:12.5px;">해당 과목 출판사 비교 데이터가 아직 없습니다.</div>`
+    : pubRows.map(r => `
+      <div class="member-row" style="padding:10px 12px;">
+        <div>
+          <strong>📚 ${r.publisher}</strong> <span class="badge b-red">오답률 ${r.wrongRate ?? "-"}%</span> <span class="badge b-purple">서술형 ${r.subjectiveRatio}%</span> <span class="badge b-dark">고난도 ${r.hardRatio}%</span>
+          <div style="font-size:12px; color:var(--muted); margin-top:3px;">문항 ${r.questionCount}건 · 시험지 ${r.examCount}세트 · 최다 오답 단원: <strong>${r.topWrongUnit}</strong></div>
+        </div>
+      </div>`).join("");
+
+  // v09 학교별 교육과정·출판사 매칭 DB 현황
+  const currMap = adapter.getLocalSchoolCurricula();
+  const currKeys = Object.keys(currMap);
+  document.getElementById("adminSchoolCurriculaList").innerHTML = currKeys.length === 0
+    ? `<div style="color:var(--muted); font-size:12.5px;">학생이 학교와 출판사를 저장하면 이곳과 Google Docs(07_학교별_교육과정_출판사DB)에 자동 누적됩니다.</div>`
+    : currKeys.map(k => {
+        const c = currMap[k];
+        const pubs = Object.entries(c.publishers || {}).map(([s, p]) => `${s}: ${p}`).join(" · ");
+        return `<div class="member-row" style="padding:10px 12px;"><div><strong>🏫 ${c.schoolName} (${c.grade})</strong> <span class="badge b-subj">${c.source || "매칭됨"}</span><div style="font-size:11.5px; color:var(--muted); margin-top:3px;">${pubs || "-"}</div></div></div>`;
+      }).join("");
+}
+
+// --------------------------------------------------------------------------
+// 탭 5: 오류 신고 CS 큐
+// --------------------------------------------------------------------------
+function renderErrorReports() {
+  const list = adapter.getLocalErrorReports();
+  const openCnt = list.filter(r => r.status === "open").length;
+  document.getElementById("openErrorBadge").textContent = `미처리 ${openCnt}건`;
+  const box = document.getElementById("errorReportsList");
+  if (list.length === 0) { box.innerHTML = `<div style="color:var(--muted); padding:14px; text-align:center;">접수된 문항 오류 신고가 없습니다.</div>`; return; }
+  box.innerHTML = list.map(r => `
+    <div class="member-row ${r.status === 'open' ? 'pending-highlight' : 'paid-highlight'}">
+      <div>
+        <div style="font-size:13px; font-weight:800;">[${r.category}] 문항 ${r.questionId || "-"} <span class="badge b-purple">${r.memberId}</span></div>
+        <div style="font-size:12.5px; margin-top:4px;">${r.reason}</div>
+      </div>
+      <div>
+        ${r.status === "open"
+          ? `<button type="button" class="btn btn-success btn-sm" onclick="adapter.resolveErrorReport('${r.id}'); renderErrorReports(); notifyUser('✅ 오류 신고 처리 완료!', 'success');">✅ 처리 완료</button>`
+          : `<span class="badge b-green">해결됨</span>`}
+      </div>
+    </div>`).join("");
+}
+
+function switchTab(t) {
+  document.querySelectorAll(".tab-page").forEach(p => p.classList.remove("active"));
+  document.querySelectorAll("nav.bottom-nav button").forEach(b => b.classList.remove("active"));
+  document.getElementById("tab-" + t)?.classList.add("active");
+  document.querySelector(`nav.bottom-nav button[data-tab="${t}"]`)?.classList.add("active");
+}
+function switchAdminSub(s) {
+  document.querySelectorAll("#tab-admin .sub-tabs button").forEach(b => b.classList.remove("active"));
+  document.querySelector(`#tab-admin .sub-tabs button[data-adsub="${s}"]`)?.classList.add("active");
+  document.getElementById("adminSub-members").style.display = s === "members" ? "block" : "none";
+  document.getElementById("adminSub-payments").style.display = s === "payments" ? "block" : "none";
+}
+function switchBankExamSub(s) {
+  document.querySelectorAll("#tab-bank-exam .sub-tabs button").forEach(b => b.classList.remove("active"));
+  document.querySelector(`#tab-bank-exam .sub-tabs button[data-besub="${s}"]`)?.classList.add("active");
+  document.getElementById("beSub-bank").style.display = s === "bank" ? "block" : "none";
+  document.getElementById("beSub-exams").style.display = s === "exams" ? "block" : "none";
+}
+function switchSummarySub(s) {
+  document.querySelectorAll("#tab-summary .sub-tabs button").forEach(b => b.classList.remove("active"));
+  document.querySelector(`#tab-summary .sub-tabs button[data-smsub="${s}"]`)?.classList.add("active");
+  document.getElementById("smSub-editor").style.display = s === "editor" ? "block" : "none";
+  document.getElementById("smSub-cohort").style.display = s === "cohort" ? "block" : "none";
+}
+
+window.addEventListener("DOMContentLoaded", initAdminApp);
+</script>
+</body>
+</html>

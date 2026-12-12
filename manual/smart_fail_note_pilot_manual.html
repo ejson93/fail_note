@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>스마트 오답노트 AI 파일럿 v09 — 6대 워크플로우 그림 매뉴얼</title>
+<style>
+:root {
+  --paper: #FFFFFF;
+  --band: #F3F6FB;
+  --ink: #0F172A;
+  --ink2: #334155;
+  --mute: #64748B;
+  --hair: #CBD5E1;
+  --accent: #4F46E5;
+  --accent-dark: #312E81;
+  --emerald: #059669;
+  --amber: #D97706;
+  --pin: #DC2626;
+  --pad-x: clamp(18px, 7vw, 96px);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: var(--paper); color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Noto Sans KR", sans-serif; line-height: 1.65; font-size: 15.5px; }
+body { padding: 48px var(--pad-x) 80px; }
+main { max-width: 1040px; margin: 0 auto; }
+
+.hero { border-bottom: 2px solid var(--ink); padding-bottom: 26px; margin-bottom: 42px; }
+.eyebrow { display: inline-block; background: #EEF2FF; color: var(--accent-dark); font-size: 12px; font-weight: 800; padding: 4px 12px; border-radius: 999px; margin-bottom: 12px; }
+h1 { font-size: clamp(28px, 4.4vw, 46px); font-weight: 900; line-height: 1.18; letter-spacing: -0.025em; margin: 0 0 14px; }
+.deck { font-size: 17px; color: var(--ink2); max-width: 66ch; margin: 0 0 20px; }
+
+.toc { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 18px; }
+@media (max-width: 720px) { .toc { grid-template-columns: 1fr; } }
+.toc a { display: block; padding: 12px 14px; background: var(--band); border: 1px solid var(--hair); border-radius: 12px; text-decoration: none; color: var(--ink); font-size: 13.5px; font-weight: 700; transition: 0.15s; }
+.toc a:hover { border-color: var(--accent); background: #EEF2FF; }
+.toc a span { display: block; font-size: 11.5px; color: var(--accent); font-weight: 800; margin-bottom: 2px; }
+
+.wf-sec { margin-top: 64px; padding-top: 28px; border-top: 1px solid var(--hair); }
+.wf-tag { display: inline-block; background: var(--accent); color: #fff; font-size: 11.5px; font-weight: 800; padding: 3px 10px; border-radius: 6px; margin-bottom: 8px; }
+.wf-tag.admin { background: #1E1B4B; }
+.wf-tag.student { background: #0284C7; }
+.wf-tag.both { background: #059669; }
+h2 { font-size: clamp(22px, 2.8vw, 30px); font-weight: 800; margin: 0 0 10px; letter-spacing: -0.02em; }
+.lead { color: var(--ink2); margin: 0 0 20px; max-width: 72ch; }
+
+.svg-frame {
+  background: #F8FAFC; border: 1.5px solid #CBD5E1; border-radius: 20px; padding: 16px; margin: 16px 0 14px;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.05);
+}
+.svg-frame svg { display: block; width: 100%; height: auto; }
+
+.pin-legend {
+  list-style: none; padding: 0; margin: 14px 0 0;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px 20px;
+}
+.pin-legend li { background: #fff; border: 1px solid #E2E8F0; border-radius: 10px; padding: 10px 12px; font-size: 13.5px; color: var(--ink2); line-height: 1.5; }
+.pin-num {
+  display: inline-block; width: 22px; height: 22px; line-height: 22px; text-align: center;
+  border-radius: 999px; background: var(--pin); color: #fff; font-weight: 800; font-size: 12px; margin-right: 6px;
+}
+
+.callout {
+  background: #FFFBEB; border: 1.5px solid #F59E0B; border-radius: 12px; padding: 14px 16px; margin-top: 16px; font-size: 13.5px; color: #78350F;
+}
+.callout.info { background: #EFF6FF; border-color: #60A5FA; color: #1E3A8A; }
+.callout.green { background: #ECFDF5; border-color: #34D399; color: #065F46; }
+
+table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 13.5px; }
+th, td { border: 1px solid var(--hair); padding: 10px 12px; text-align: left; vertical-align: top; }
+th { background: #1E293B; color: #fff; font-weight: 700; }
+tr:nth-child(even) td { background: #F8FAFC; }
+
+.print-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+.btn-link {
+  display: inline-flex; align-items: center; gap: 6px; padding: 9px 14px; border-radius: 10px;
+  font-size: 13px; font-weight: 700; text-decoration: none; border: none; cursor: pointer;
+}
+.btn-primary { background: var(--accent); color: #fff; }
+.btn-outline { background: #fff; border: 1px solid var(--hair); color: var(--ink); }
+
+@media print {
+  @page { size: A4; margin: 10mm 8mm; }
+  body { padding: 0; font-size: 12px; }
+  .print-bar, .toc { display: none; }
+  .wf-sec { break-inside: avoid; margin-top: 24px; }
+}
+</style>
+</head>
+<body>
+<main>
+
+  <!-- HERO -->
+  <header class="hero">
+    <span class="eyebrow">SMART FAIL NOTE AI · PILOT v09 그림 매뉴얼 (ejson93@gmail.com · NEIS 교육과정·출판사 매칭)</span>
+    <h1>어디를 눌러야 하는지 그림으로 끝내는<br/>파일럿 v09 셋업 · 학교·출판사 매칭 · 승인 · 운영 매뉴얼</h1>
+    <p class="deck">
+      복잡한 설명 없이 실제 프로그램 화면과 구글 설정 화면에서 <strong>어느 버튼을 눌러야 하는지 빨간 번호(① ② ③ ④)</strong>로 정확히 짚어드립니다.
+      모든 서버 데이터는 학생 개인 드라이브가 아닌 <strong>운영자 계정(ejson93@gmail.com)</strong> 마스터 폴더에 약관 동의 후 저장되며, <strong>본인 오답+시험지 등록 시 다른 학생 오답·족보·예측 기능이 자동 해금</strong>됩니다.
+    </p>
+    <div class="print-bar">
+      <button class="btn-link btn-primary" onclick="window.print()">🖨️ PDF / 인쇄 저장</button>
+      <a class="btn-link btn-outline" href="../smart_fail_note_admin_pilot.html" target="_blank">🛡️ 관리자 앱 열기</a>
+      <a class="btn-link btn-outline" href="../smart_fail_note_user_pilot.html" target="_blank">📘 학생용 앱 열기</a>
+    </div>
+
+    <div class="toc">
+      <a href="#arch"><span>ARCHITECTURE</span>전체 구조 (Google Docs ↔ 서버 전환)</a>
+      <a href="#wf01"><span>WF-01 · 관리자 최초 1회</span>Apps Script 배포 & Google Docs 연결</a>
+      <a href="#wf02"><span>WF-02 · 핵심 승인 & 유료화</span>서버 승인 · 30일 맛보기 · 입금확인</a>
+      <a href="#wf03"><span>WF-03 · 무료 영구 개방</span>오답 등록 · 쌍둥이 문제은행(상위 %)</a>
+      <a href="#wf04"><span>WF-04 · 맛보기/유료</span>시험지 통째 올리기 · 족보 · 예상 성적</a>
+      <a href="#wf05"><span>WF-05 · 맛보기/유료</span>고밀도 3중 요약 · 맞춤 시험대비</a>
+    </div>
+  </header>
+
+  <!-- ARCHITECTURE -->
+  <section id="arch" class="wf-sec" style="margin-top:0; border-top:none; padding-top:0;">
+    <span class="wf-tag">ARCHITECTURE</span>
+    <h2>0. 한눈에 보는 전체 시스템 구조 (무서버 Google Docs → 클라우드 서버 전환)</h2>
+    <p class="lead">
+      현재는 서버 비용 <strong>0원</strong>으로 관리자 Google Drive의 <strong>Google Docs</strong>를 데이터베이스처럼 활용합니다.
+      모든 데이터 통신이 <code>StorageAdapter</code> 단일 계층을 통과하므로, 추후 유료 회원이 늘어나 클라우드 서버를 도입할 때 화면 코드(UI)는 1줄도 바꾸지 않고 어댑터만 교체합니다.
+    </p>
+    <div class="svg-frame">
+      <svg viewBox="0 0 960 270" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#4F46E5"/>
+          </marker>
+          <marker id="arrG" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#059669"/>
+          </marker>
+        </defs>
+        <!-- Box 1: Clients -->
+        <rect x="16" y="24" width="210" height="218" rx="16" fill="#FFFFFF" stroke="#4F46E5" stroke-width="2.5"/>
+        <rect x="16" y="24" width="210" height="36" rx="16" fill="#4F46E5"/>
+        <text x="121" y="47" fill="#fff" font-size="13.5" font-weight="800" text-anchor="middle">1. 클라이언트 (고정 URL)</text>
+        <rect x="30" y="74" width="182" height="68" rx="10" fill="#EEF2FF" stroke="#A5B4FC"/>
+        <text x="121" y="98" fill="#1E1B4B" font-size="13" font-weight="800" text-anchor="middle">📱 학생용 파일럿 앱</text>
+        <text x="121" y="117" fill="#475569" font-size="11" text-anchor="middle">승인게이트 · 오답 · 쌍둥이</text>
+        <text x="121" y="132" fill="#475569" font-size="11" text-anchor="middle">시험지 · 고밀도요약 · 대비</text>
+        <rect x="30" y="156" width="182" height="68" rx="10" fill="#F1F5F9" stroke="#94A3B8"/>
+        <text x="121" y="180" fill="#0F172A" font-size="13" font-weight="800" text-anchor="middle">💻 관리자 통제 센터</text>
+        <text x="121" y="199" fill="#475569" font-size="11" text-anchor="middle">승인/중지 · 입금확인 유료해제</text>
+        <text x="121" y="214" fill="#475569" font-size="11" text-anchor="middle">시험지 검수 · Docs 바로 열기</text>
+
+        <!-- Box 2: StorageAdapter -->
+        <rect x="268" y="60" width="175" height="145" rx="14" fill="#FFFBEB" stroke="#D97706" stroke-width="2.5" stroke-dasharray="6,4"/>
+        <text x="355" y="88" fill="#92400E" font-size="13" font-weight="800" text-anchor="middle">교체형 어댑터 계층</text>
+        <text x="355" y="108" fill="#B45309" font-size="12" font-weight="700" text-anchor="middle">storage_adapter.js</text>
+        <rect x="284" y="120" width="143" height="28" rx="6" fill="#059669"/>
+        <text x="355" y="138" fill="#fff" font-size="11" font-weight="700" text-anchor="middle">현재: GoogleDocsAdapter</text>
+        <rect x="284" y="156" width="143" height="28" rx="6" fill="#64748B"/>
+        <text x="355" y="174" fill="#fff" font-size="11" font-weight="700" text-anchor="middle">추후: CloudRestAdapter</text>
+
+        <!-- Arrows 1 -> 2 -->
+        <line x1="228" y1="132" x2="264" y2="132" stroke="#4F46E5" stroke-width="2.5" marker-end="url(#arr)"/>
+
+        <!-- Box 3: Apps Script -->
+        <rect x="486" y="24" width="205" height="132" rx="14" fill="#ECFDF5" stroke="#059669" stroke-width="2.5"/>
+        <text x="588" y="48" fill="#065F46" font-size="13" font-weight="800" text-anchor="middle">2. Google Apps Script</text>
+        <text x="588" y="68" fill="#047857" font-size="11.5" font-weight="700" text-anchor="middle">server/Code.gs (무료 서버)</text>
+        <text x="588" y="90" fill="#334155" font-size="11" text-anchor="middle">• LockService 동시쓰기 보호</text>
+        <text x="588" y="107" fill="#334155" font-size="11" text-anchor="middle">• 서버시간 기준 30일 체험 판정</text>
+        <text x="588" y="124" fill="#334155" font-size="11" text-anchor="middle">• Gemini AI 키 숨김 보안 프록시</text>
+        <text x="588" y="141" fill="#334155" font-size="11" text-anchor="middle">• 주간 백업 · 만료 D-7/D-1 메일</text>
+
+        <!-- Box 3b: Future Cloud -->
+        <rect x="486" y="172" width="205" height="70" rx="14" fill="#F1F5F9" stroke="#94A3B8" stroke-width="2" stroke-dasharray="5,4"/>
+        <text x="588" y="196" fill="#334155" font-size="12.5" font-weight="800" text-anchor="middle">☁️ 추후 클라우드 서버 (유료 100명+)</text>
+        <text x="588" y="216" fill="#64748B" font-size="11" text-anchor="middle">FastAPI/Cloud Run + PostgreSQL</text>
+        <text x="588" y="232" fill="#64748B" font-size="11" text-anchor="middle">+ Redis 실시간 백분위 + PG 결제</text>
+
+        <line x1="445" y1="100" x2="482" y2="88" stroke="#059669" stroke-width="2.5" marker-end="url(#arrG)"/>
+        <line x1="445" y1="170" x2="482" y2="200" stroke="#94A3B8" stroke-width="2" stroke-dasharray="4,3"/>
+
+        <!-- Box 4: Google Docs / Drive -->
+        <rect x="732" y="24" width="212" height="218" rx="16" fill="#FFFFFF" stroke="#2563EB" stroke-width="2.5"/>
+        <rect x="732" y="24" width="212" height="36" rx="16" fill="#2563EB"/>
+        <text x="838" y="47" fill="#fff" font-size="12.5" font-weight="800" text-anchor="middle">3. ejson93@gmail.com Docs DB</text>
+        <text x="748" y="82" fill="#0F172A" font-size="11.5" font-weight="700">📁 ejson93 / SmartNote_Master_DB/</text>
+        <text x="748" y="103" fill="#334155" font-size="11">📄 01_회원_권한_레지스트리</text>
+        <text x="748" y="122" fill="#334155" font-size="11">💳 02_입금대기_유료전환_장부</text>
+        <text x="748" y="141" fill="#334155" font-size="11">🧬 03_과목난이도별_문제은행</text>
+        <text x="748" y="160" fill="#334155" font-size="11">📄 04_학교별_시험지_족보DB</text>
+        <text x="748" y="179" fill="#334155" font-size="11">📖 05_고밀도_단원요약_Docs</text>
+        <text x="748" y="198" fill="#334155" font-size="11">🚨 06_오류신고_CS접수</text>
+        <text x="748" y="218" fill="#1D4ED8" font-size="11" font-weight="700">📂 Members/MEM-XXXX/ (오답Docs)</text>
+
+        <line x1="693" y1="88" x2="728" y2="88" stroke="#059669" stroke-width="2.5" marker-end="url(#arrG)"/>
+      </svg>
+    </div>
+  </section>
+
+  <!-- WF-01 -->
+  <section id="wf01" class="wf-sec">
+    <span class="wf-tag admin">WF-01 · 관리자 최초 1회 설치</span>
+    <h2>1. Google Apps Script 배포 & Google Docs 서버 연결하기</h2>
+    <p class="lead">
+      클라우드 서버 없이 모든 데이터를 내 구글 드라이브(Google Docs)에 저장하고, 승인된 학생만 접속하게 만드는 최초 1회 설정입니다. (소요 시간 약 3분)
+    </p>
+    <div class="svg-frame">
+      <svg viewBox="0 0 960 330" xmlns="http://www.w3.org/2000/svg">
+        <!-- Left Panel: script.google.com -->
+        <rect x="14" y="14" width="454" height="302" rx="14" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.8"/>
+        <rect x="14" y="14" width="454" height="36" rx="14" fill="#1E293B"/>
+        <text x="30" y="37" fill="#fff" font-size="12.5" font-weight="700">🌐 script.google.com — Google Apps Script 편집기</text>
+        <!-- Top bar mock -->
+        <rect x="28" y="60" width="210" height="28" rx="6" fill="#F1F5F9" stroke="#CBD5E1"/>
+        <text x="38" y="78" fill="#334155" font-size="11.5" font-weight="700">프로젝트명: SmartNote_Pilot_Server</text>
+        <rect x="248" y="60" width="96" height="28" rx="6" fill="#EEF2FF" stroke="#6366F1"/>
+        <text x="296" y="78" fill="#3730A3" font-size="11.5" font-weight="700" text-anchor="middle">⚙️ 프로젝트 설정</text>
+        <rect x="354" y="60" width="100" height="28" rx="6" fill="#2563EB"/>
+        <text x="404" y="78" fill="#fff" font-size="12" font-weight="800" text-anchor="middle">배포 ▾</text>
+
+        <!-- Code box -->
+        <rect x="28" y="100" width="426" height="86" rx="8" fill="#0F172A"/>
+        <text x="40" y="122" fill="#93C5FD" font-size="11.5" font-family="monospace">function doGet(e) { ... } // server/Code.gs 전체 붙여넣기</text>
+        <text x="40" y="142" fill="#86EFAC" font-size="11.5" font-family="monospace">function doPost(e) { LockService.getScriptLock() ... }</text>
+        <text x="40" y="162" fill="#FDE68A" font-size="11.5" font-family="monospace">// Google Docs 자동 생성 + 30일 체험 + AI 프록시 포함</text>
+
+        <!-- Deploy dialog mock -->
+        <rect x="28" y="198" width="426" height="104" rx="10" fill="#EFF6FF" stroke="#3B82F6" stroke-width="1.8"/>
+        <text x="42" y="220" fill="#1E3A8A" font-size="12.5" font-weight="800">[새 배포] → 유형: 웹 앱 설정 (매우 중요!)</text>
+        <text x="42" y="242" fill="#334155" font-size="12">• 다음 사용자 권한으로 실행:  [ 나 (ejson93@gmail.com) ]</text>
+        <rect x="40" y="252" width="398" height="26" rx="6" fill="#FEF2F2" stroke="#DC2626" stroke-width="1.5"/>
+        <text x="50" y="269" fill="#991B1B" font-size="12" font-weight="800">• 액세스 권한이 있는 사용자:  [ 모든 사용자 ]  ← 반드시 선택!</text>
+        <text x="42" y="294" fill="#047857" font-size="11.5" font-weight="700">→ 발급된 URL (https://script.google.com/macros/s/.../exec) 복사</text>
+
+        <!-- Pins Left -->
+        <circle cx="44" cy="108" r="13" fill="#DC2626"/><text x="44" y="113" fill="#fff" font-size="13" font-weight="900" text-anchor="middle">1</text>
+        <circle cx="256" cy="58" r="13" fill="#DC2626"/><text x="256" y="63" fill="#fff" font-size="13" font-weight="900" text-anchor="middle">2</text>
+        <circle cx="448" cy="58" r="13" fill="#DC2626"/><text x="448" y="63" fill="#fff" font-size="13" font-weight="900" text-anchor="middle">3</text>
+        <circle cx="430" cy="264" r="13" fill="#DC2626"/><text x="430" y="269" fill="#fff" font-size="13" font-weight="900" text-anchor="middle">4</text>
+
+        <!-- Right Panel: Admin App Drive Tab -->
+        <rect x="492" y="14" width="454" height="302" rx="14" fill="#FFFFFF" stroke="#4338CA" stroke-width="2"/>
+        <rect x="492" y="14" width="454" height="36" rx="14" fill="#312E81"/>
+        <text x="508" y="37" fill="#fff" font-size="12.5" font-weight="700">🛡️ 관리자 파일럿 앱 — [☁️ Docs·서버] 탭</text>
+
+        <text x="510" y="76" fill="#166534" font-size="12" font-weight="800">Apps Script 웹앱 URL (/exec)</text>
+        <rect x="510" y="84" width="418" height="34" rx="8" fill="#F0FDF4" stroke="#16A34A" stroke-width="1.8"/>
+        <text x="522" y="105" fill="#15803D" font-size="12" font-family="monospace">https://script.google.com/macros/s/AKfycb.../exec</text>
+
+        <rect x="510" y="130" width="134" height="34" rx="8" fill="#4338CA"/>
+        <text x="577" y="151" fill="#fff" font-size="11.5" font-weight="700" text-anchor="middle">🔗 연결코드 복사</text>
+        <rect x="652" y="130" width="134" height="34" rx="8" fill="#0EA5E9"/>
+        <text x="719" y="151" fill="#fff" font-size="11.5" font-weight="700" text-anchor="middle">🌐 학생링크 복사</text>
+        <rect x="794" y="130" width="134" height="34" rx="8" fill="#10B981"/>
+        <text x="861" y="151" fill="#fff" font-size="11.5" font-weight="700" text-anchor="middle">🔄 연결 테스트</text>
+
+        <rect x="510" y="182" width="418" height="118" rx="10" fill="#F8FAFC" stroke="#CBD5E1"/>
+        <text x="524" y="204" fill="#1E293B" font-size="12" font-weight="800">✅ 연결 성공 시 Google Docs 바로가기 자동 생성!</text>
+        <rect x="524" y="216" width="122" height="30" rx="7" fill="#EFF6FF" stroke="#93C5FD"/><text x="585" y="235" fill="#1D4ED8" font-size="11" font-weight="700" text-anchor="middle">📁 마스터 폴더 ↗</text>
+        <rect x="656" y="216" width="126" height="30" rx="7" fill="#EFF6FF" stroke="#93C5FD"/><text x="719" y="235" fill="#1D4ED8" font-size="11" font-weight="700" text-anchor="middle">📋 회원 대장 Docs ↗</text>
+        <rect x="792" y="216" width="124" height="30" rx="7" fill="#EFF6FF" stroke="#93C5FD"/><text x="854" y="235" fill="#1D4ED8" font-size="11" font-weight="700" text-anchor="middle">💳 입금 장부 Docs ↗</text>
+        <text x="524" y="272" fill="#475569" font-size="11.5">• 무료 정적 호스팅(GitHub Pages / Cloudflare Pages)에 HTML 업로드 후</text>
+        <text x="524" y="289" fill="#475569" font-size="11.5">  [🌐 학생링크 복사]를 카톡으로 보내면 학생 폰에 서버가 자동 연결됩니다.</text>
+
+        <!-- Pins Right -->
+        <circle cx="922" cy="84" r="13" fill="#DC2626"/><text x="922" y="89" fill="#fff" font-size="13" font-weight="900" text-anchor="middle">5</text>
+        <circle cx="922" cy="132" r="13" fill="#DC2626"/><text x="922" y="137" fill="#fff" font-size="13" font-weight="900" text-anchor="middle">6</text>
+      </svg>
+    </div>
+    <ul class="pin-legend">
+      <li><span class="pin-num">1</span>반드시 <strong><code>ejson93@gmail.com</code></strong> 계정으로 <code>script.google.com</code>에 로그인한 뒤 <code>server/Code.gs</code> 전체를 붙여넣고 저장합니다.</li>
+      <li><span class="pin-num">2</span><strong>[⚙️ 프로젝트 설정 → 스크립트 속성]</strong>에 <code>GEMINI_API_KEY</code>와 나이스 무료 인증키 <code>NEIS_API_KEY</code>(<code>open.neis.go.kr</code>)를 등록하면 전국 학교 검색·학년별 실제 편제 과목(고1 통합사회1·2 포함)이 자동 연동됩니다.</li>
+      <li><span class="pin-num">3</span>우측 상단 <strong>[배포 → 새 배포 → 웹 앱]</strong>을 클릭합니다.</li>
+      <li><span class="pin-num">4</span>액세스 권한을 반드시 <strong>[모든 사용자]</strong>로 지정하고 배포하여 <code>/exec</code> URL을 복사합니다.</li>
+      <li><span class="pin-num">5</span>관리자 앱 하단 <strong>[☁️ Docs·서버]</strong> 탭에 복사한 <code>/exec</code> URL을 붙여넣습니다.</li>
+      <li><span class="pin-num">6</span><strong>[🔄 연결 테스트·동기화]</strong>를 누르면 구글 드라이브에 <code>SmartNote_Master_DB</code> 마스터 폴더와 Google Docs 장부들이 자동 생성됩니다!</li>
+    </ul>
+  </section>
+
+  <!-- WF-02 (MOST IMPORTANT: SERVER APPROVAL + TRIAL + PAID DEPOSIT) -->
+  <section id="wf02" class="wf-sec">
+    <span class="wf-tag both">WF-02 · 핵심 필수 (서버 승인 게이트 · 30일 맛보기 · 유료 해제)</span>
+    <h2>2. 승인된 학생만 접속시키기 & 1개월 맛보기 → 입금 확인 유료 해제</h2>
+    <p class="lead">
+      파일럿 버전에서도 미승인 사용자는 앱 내부에 들어갈 수 없습니다. 아래 그림 순서대로 <strong>① 학생 요청 → ② 관리자 승인(30일 맛보기 자동 시작) → ③ 30일 후 족보/시험대비 잠금 → ④ 입금 신청 및 관리자 입금 확인</strong>이 동작합니다.
+    </p>
+
+    <div class="svg-frame">
+      <svg viewBox="0 0 960 365" xmlns="http://www.w3.org/2000/svg">
+        <!-- Step A: Student Gate -->
+        <rect x="14" y="14" width="290" height="336" rx="14" fill="#FFFFFF" stroke="#4F46E5" stroke-width="2"/>
+        <rect x="14" y="14" width="290" height="40" rx="14" fill="#4F46E5"/>
+        <text x="159" y="39" fill="#fff" font-size="13" font-weight="800" text-anchor="middle">A. 학생 앱 — 최초 승인 요청 화면</text>
+        <rect x="28" y="68" width="262" height="28" rx="6" fill="#F8FAFC" stroke="#CBD5E1"/><text x="38" y="86" fill="#334155" font-size="11.5">이름 · 이메일 · 비밀번호 · 학교/학년</text>
+        <rect x="28" y="106" width="262" height="34" rx="6" fill="#F0FDF4" stroke="#86EFAC"/><text x="38" y="127" fill="#166534" font-size="11" font-weight="700">🌐 서버 URL (공유링크면 자동 입력됨)</text>
+        <rect x="28" y="150" width="262" height="44" rx="6" fill="#F8FAFC" stroke="#CBD5E1"/>
+        <text x="38" y="168" fill="#0F172A" font-size="10.5">☑ [필수] 약관·만 14세 미만 학부모 동의</text>
+        <text x="38" y="185" fill="#1E3A8A" font-size="10.5" font-weight="700">☑ [필수] ejson93@gmail.com 저장 동의</text>
+        <rect x="28" y="206" width="262" height="36" rx="8" fill="#4F46E5"/>
+        <text x="159" y="229" fill="#fff" font-size="12.5" font-weight="800" text-anchor="middle">📩 서버에 이용 승인 요청하기</text>
+        <rect x="28" y="256" width="262" height="78" rx="8" fill="#FFFBEB" stroke="#F59E0B" stroke-width="1.5"/>
+        <text x="159" y="278" fill="#92400E" font-size="12" font-weight="800" text-anchor="middle">⏳ 관리자 승인 대기 화면 (차단됨)</text>
+        <text x="159" y="298" fill="#78350F" font-size="11" text-anchor="middle">관리자가 승인하면 3초 내 자동 해제!</text>
+        <text x="159" y="317" fill="#B45309" font-size="10.5" text-anchor="middle">(오프라인이면 REQ 코드 복사 전달)</text>
+
+        <circle cx="282" cy="154" r="13" fill="#DC2626"/><text x="282" y="159" fill="#fff" font-size="13" font-weight="900" text-anchor="middle">1</text>
+        <circle cx="282" cy="212" r="13" fill="#DC2626"/><text x="282" y="217" fill="#fff" font-size="13" font-weight="900" text-anchor="middle">2</text>
+
+        <!-- Step B: Admin Approve -->
+        <rect x="334" y="14" width="292" height="336" rx="14" fill="#FFFFFF" stroke="#1E1B4B" stroke-width="2"/>
+        <rect x="334" y="14" width="292" height="40" rx="14" fill="#1E1B4B"/>
+        <text x="480" y="39" fill="#fff" font-size="13" font-weight="800" text-anchor="middle">B. 관리자 앱 — [👥 승인·입금] 탭</text>
+
+        <rect x="348" y="68" width="264" height="92" rx="10" fill="#FFFBEB" stroke="#F59E0B" stroke-width="1.8"/>
+        <text x="360" y="88" fill="#0F172A" font-size="12.5" font-weight="800">김백석 [MEM-2026-4821] 🟡 승인대기</text>
+        <text x="360" y="106" fill="#475569" font-size="11">백석고등학교 (1학년) · student@gmail.com</text>
+        <rect x="360" y="118" width="152" height="30" rx="7" fill="#10B981"/>
+        <text x="436" y="137" fill="#fff" font-size="11.5" font-weight="800" text-anchor="middle">✅ 승인 (30일 맛보기)</text>
+        <rect x="520" y="118" width="80" height="30" rx="7" fill="#EF4444"/>
+        <text x="560" y="137" fill="#fff" font-size="11.5" font-weight="800" text-anchor="middle">삭제</text>
+
+        <text x="348" y="186" fill="#166534" font-size="12" font-weight="800">▼ 30일 후 유료 전환 시 [💳 입금대기 큐]</text>
+        <rect x="348" y="196" width="264" height="98" rx="10" fill="#F0FDF4" stroke="#10B981" stroke-width="1.8"/>
+        <text x="360" y="216" fill="#0F172A" font-size="12" font-weight="800">입금자: 김백석 · 1개월 (9,900원)</text>
+        <text x="360" y="234" fill="#475569" font-size="11">상태: ⏳ 입금확인 대기 (Docs 장부 자동기록)</text>
+        <rect x="360" y="248" width="238" height="32" rx="8" fill="#059669"/>
+        <text x="479" y="268" fill="#fff" font-size="12" font-weight="800" text-anchor="middle">✅ 입금확인 → 유료 즉시 해제 (+30일)</text>
+
+        <rect x="348" y="306" width="264" height="32" rx="8" fill="#EEF2FF" stroke="#818CF8"/>
+        <text x="480" y="326" fill="#3730A3" font-size="11" font-weight="700" text-anchor="middle">💡 파일럿 테스트: [⏱️ 맛보기만료 테스트] 버튼 제공</text>
+
+        <circle cx="508" cy="118" r="13" fill="#DC2626"/><text x="508" y="123" fill="#fff" font-size="13" font-weight="900" text-anchor="middle">3</text>
+        <circle cx="592" cy="248" r="13" fill="#DC2626"/><text x="592" y="253" fill="#fff" font-size="13" font-weight="900" text-anchor="middle">5</text>
+
+        <!-- Step C: Student Trial vs Free Paywall -->
+        <rect x="656" y="14" width="290" height="336" rx="14" fill="#FFFFFF" stroke="#059669" stroke-width="2"/>
+        <rect x="656" y="14" width="290" height="40" rx="14" fill="#059669"/>
+        <text x="801" y="39" fill="#fff" font-size="13" font-weight="800" text-anchor="middle">C. 승인 후 학생 앱 권한 변화</text>
+
+        <rect x="670" y="68" width="262" height="72" rx="10" fill="#FEFCE8" stroke="#EAB308"/>
+        <text x="682" y="88" fill="#854D0E" font-size="12" font-weight="800">🎁 승인~30일: 무료 맛보기 (전체 개방)</text>
+        <text x="682" y="108" fill="#713F12" font-size="11">• 오답·쌍둥이 + 족보·시험지·요약·대비</text>
+        <text x="682" y="125" fill="#713F12" font-size="11">• 상단에 [🎁 맛보기 D-30] 카운트 표시</text>
+
+        <rect x="670" y="152" width="262" height="106" rx="10" fill="#FEF2F2" stroke="#F87171"/>
+        <text x="682" y="172" fill="#991B1B" font-size="12" font-weight="800">🔒 30일 만료 후: 무료 등급 자동 전환</text>
+        <text x="682" y="191" fill="#047857" font-size="11" font-weight="700">✅ 계속 무료: 오답 등록 · 오답 DB · 쌍둥이</text>
+        <text x="682" y="208" fill="#B91C1C" font-size="11" font-weight="700">🔒 유료 잠금: 시험지/족보 · 고밀도 요약 · 대비</text>
+        <rect x="682" y="218" width="238" height="30" rx="7" fill="#7C3AED"/>
+        <text x="801" y="237" fill="#fff" font-size="11.5" font-weight="800" text-anchor="middle">💳 유료 회원 신청 (무통장 입금)</text>
+
+        <rect x="670" y="270" width="262" height="66" rx="10" fill="#ECFDF5" stroke="#10B981"/>
+        <text x="682" y="292" fill="#065F46" font-size="12" font-weight="800">💎 입금 확인 후: 유료 회원 즉시 해제!</text>
+        <text x="682" y="312" fill="#047857" font-size="11">• 상단 배지 [💎 유료 회원 (D-30)] 전환</text>
+        <text x="682" y="326" fill="#047857" font-size="11">• 모든 족보·시험지·요약·대비 잠금 해제</text>
+
+        <circle cx="914" cy="222" r="13" fill="#DC2626"/><text x="914" y="227" fill="#fff" font-size="13" font-weight="900" text-anchor="middle">4</text>
+      </svg>
+    </div>
+    <ul class="pin-legend">
+      <li><span class="pin-num">1</span>학생이 시/도·학교급(초·중·고·대안)·<strong>[🔍 학교 검색]</strong>으로 본인 학교와 학년을 직접 선택(디폴트 없음)하고, <strong>운영자 드라이브(<code>ejson93@gmail.com</code>) 저장 약관</strong>에 동의합니다.</li>
+      <li><span class="pin-num">2</span><strong>[📩 서버에 이용 승인 요청하기]</strong>를 누르면 승인 대기 화면으로 잠깁니다. (미승인 상태에서는 내부 학습 탭 접근 불가)</li>
+      <li><span class="pin-num">3</span>관리자가 <strong>[✅ 승인(30일 맛보기)]</strong>를 클릭하면 학생 앱이 3초 내 자동으로 열리고 1개월 무료 맛보기가 시작됩니다.</li>
+      <li><span class="pin-num">4</span>30일 종료 시 오답·쌍둥이까지만 열리고 족보·시험대비는 잠깁니다. 학생이 <strong>[💳 유료 회원 신청]</strong>에서 입금자명과 개월수를 제출합니다.</li>
+      <li><span class="pin-num">5</span>관리자가 통장 입금 확인 후 <strong>[✅ 입금확인 → 유료 즉시 해제]</strong>를 누르면 학생 앱이 즉시 유료 등급으로 풀립니다!</li>
+    </ul>
+    <div class="callout info" style="margin-top:16px;">
+      <strong>🤝 상호 기여(Give-to-Get) 기능 개방 규칙 (클라이언트·서버 이중 검증)</strong><br/>
+      • <strong>본인 오답 등록 &amp; 본인 오답 기반 쌍둥이:</strong> 운영자 드라이브(<code>ejson93@gmail.com</code>) 비연동/미기여 상태에서도 로컬에서 자유 이용 가능 (초기 오답 없음 표시)<br/>
+      • <strong>다른 학생 오답 추천 · 학교 족보 · 예상 성적 · 시험 문제 예측:</strong> 반드시 ① <code>ejson93@gmail.com</code> 저장 약관 동의 ② <strong>본인 오답 1건 + 본인 시험지 1건 등록</strong> 시 즉시 해금!
+    </div>
+  </section>
+
+  <!-- WF-03 -->
+  <section id="wf03" class="wf-sec">
+    <span class="wf-tag student">WF-03 · 무료 영구 개방 기능</span>
+    <h2>3. 오답 등록 · 과목·난이도별 쌍둥이 문제은행 & 정답률·상위 % 확인</h2>
+    <p class="lead">
+      처음 가입 시 내 오답은 <strong>없음(0건)</strong>으로 표시됩니다. 모든 스마트폰(아이폰·갤럭시)과 PC에서 작동하는 <strong>전 기종 카메라(자동 압축)</strong>로 내 오답을 등록하면 본인 오답 쌍둥이를 바로 풀 수 있고,
+      <strong>[👥 다른 학생 오답]</strong>을 누르면 비슷한 문제를 틀린 다른 학생들의 오답과 쌍둥이 문제가 <strong>5~30문항(5개 단위)</strong>으로 정답률·상위 % 배지와 함께 추천됩니다.
+    </p>
+    <div class="svg-frame">
+      <svg viewBox="0 0 960 250" xmlns="http://www.w3.org/2000/svg">
+        <!-- Left: Add Wrong Note -->
+        <rect x="14" y="14" width="440" height="222" rx="14" fill="#FFFFFF" stroke="#4F46E5" stroke-width="1.8"/>
+        <text x="32" y="42" fill="#1E1B4B" font-size="14" font-weight="800">[✍️ 오답등록] 탭 — 사진 촬영 → AI 분석 → 저장</text>
+        <rect x="32" y="56" width="126" height="32" rx="8" fill="#EEF2FF" stroke="#818CF8"/><text x="95" y="76" fill="#3730A3" font-size="11.5" font-weight="700" text-anchor="middle">과목: 한국사1·2</text>
+        <rect x="168" y="56" width="126" height="32" rx="8" fill="#1E293B"/><text x="231" y="76" fill="#fff" font-size="11.5" font-weight="700" text-anchor="middle">난이도: 상 / 최상</text>
+        <rect x="304" y="56" width="132" height="32" rx="8" fill="#0EA5E9"/><text x="370" y="76" fill="#fff" font-size="11.5" font-weight="700" text-anchor="middle">📷 카메라 촬영</text>
+        <rect x="32" y="100" width="404" height="36" rx="8" fill="#6366F1"/>
+        <text x="234" y="123" fill="#fff" font-size="12.5" font-weight="800" text-anchor="middle">✨ Gemini AI 문제·단원·난이도 자동 분석 (서버 보안 프록시)</text>
+        <rect x="32" y="148" width="404" height="36" rx="8" fill="#10B981"/>
+        <text x="234" y="171" fill="#fff" font-size="12.5" font-weight="800" text-anchor="middle">💾 내 Google Docs 오답노트 + 중앙 문제은행 자동 저장</text>
+        <text x="32" y="210" fill="#475569" font-size="11.5">→ 원본 사진은 Drive 폴더에 저장, 본문은 개인 Google Docs에 자동 기록!</text>
+        <circle cx="426" cy="58" r="13" fill="#DC2626"/><text x="426" y="63" fill="#fff" font-size="13" font-weight="900" text-anchor="middle">1</text>
+        <circle cx="426" cy="154" r="13" fill="#DC2626"/><text x="426" y="159" fill="#fff" font-size="13" font-weight="900" text-anchor="middle">2</text>
+
+        <!-- Right: Twin Bank with Stats Badge -->
+        <rect x="478" y="14" width="468" height="222" rx="14" fill="#FFFFFF" stroke="#0284C7" stroke-width="2"/>
+        <text x="496" y="42" fill="#0C4A6E" font-size="14" font-weight="800">[🧬 오답·쌍둥이] 탭 — 실시간 정답률 & 상위 % 배지</text>
+        <rect x="496" y="56" width="432" height="162" rx="10" fill="#F8FAFC" stroke="#CBD5E1"/>
+        <text x="510" y="78" fill="#3730A3" font-size="11.5" font-weight="800">[1번]  난이도: 최상  |  2단원. 근대 개항</text>
+        <!-- Stats bar highlight -->
+        <rect x="508" y="88" width="408" height="34" rx="8" fill="#EFF6FF" stroke="#4F46E5" stroke-width="2"/>
+        <text x="520" y="110" fill="#1E3A8A" font-size="12.5" font-weight="800">📊 85명 풀이 · 19명 정답 (정답률 22%)</text>
+        <rect x="780" y="94" width="128" height="22" rx="11" fill="#DC2626"/>
+        <text x="844" y="109" fill="#fff" font-size="11" font-weight="800" text-anchor="middle">🏆 맞히면 상위 22%</text>
+        <text x="510" y="146" fill="#0F172A" font-size="12" font-weight="600">1898년 관민 공동회에서 채택된 헌의 6조의 핵심 내용과 연결되는...</text>
+        <rect x="510" y="164" width="220" height="36" rx="8" fill="#4F46E5"/>
+        <text x="620" y="187" fill="#fff" font-size="12" font-weight="800" text-anchor="middle">✅ 일괄 채점 및 통계 실시간 반영</text>
+        <rect x="742" y="164" width="174" height="36" rx="8" fill="#fff" stroke="#CBD5E1"/>
+        <text x="829" y="187" fill="#64748B" font-size="11.5" font-weight="700" text-anchor="middle">🚨 문항 오류 신고</text>
+        <circle cx="914" cy="90" r="13" fill="#DC2626"/><text x="914" y="95" fill="#fff" font-size="13" font-weight="900" text-anchor="middle">3</text>
+        <circle cx="722" cy="170" r="13" fill="#DC2626"/><text x="722" y="175" fill="#fff" font-size="13" font-weight="900" text-anchor="middle">4</text>
+      </svg>
+    </div>
+    <ul class="pin-legend">
+      <li><span class="pin-num">1</span>과목·체감 난이도 선택 후 카메라 촬영 또는 사진첩에서 오답 사진을 올리고 <strong>[✨ Gemini AI 자동 분석]</strong>을 누릅니다.</li>
+      <li><span class="pin-num">2</span><strong>[💾 저장]</strong>을 누르면 개인 Google Docs 오답노트와 과목·난이도별 중앙 문제은행에 동시 적재됩니다.</li>
+      <li><span class="pin-num">3</span><strong>[🧬 오답·쌍둥이]</strong> 탭에서 문항별 <strong>풀이 인원 · 정답 인원 · 정답률 · 맞히면 상위 몇 %</strong> 배지를 확인합니다.</li>
+      <li><span class="pin-num">4</span><strong>[✅ 일괄 채점 및 통계 반영]</strong>을 누르면 응시자·정답자 숫자가 즉시 서버에 합산되고 틀린 문항은 내 오답 DB에 자동 추가됩니다.</li>
+    </ul>
+  </section>
+
+  <!-- WF-04 & WF-05 -->
+  <section id="wf04" class="wf-sec">
+    <span class="wf-tag both">WF-04 & WF-05 · 맛보기/유료 핵심 기능</span>
+    <h2>4. 시험지 통째 올리기(족보·예상성적) & 고밀도 3중 요약 · 맞춤 시험대비</h2>
+    <p class="lead">
+      학생 앱은 <code>ai_db_v7</code> 구조를 계승해 <strong>학년 · 과목 · 교과서 · 시작~끝 단원 범위</strong>를 선택한 뒤 <strong>📌 핵심 요약(A4 반페이지)</strong>과 <strong>🔍 심화 요약(3중 근거+비교표+함정 OX)</strong>을 2단계로 학습하며, 족보·실전·예측 문항 수를 <strong>5개 단위로 최대 30문항</strong>까지 자유롭게 설정할 수 있습니다.
+    </p>
+    <div class="svg-frame">
+      <svg viewBox="0 0 960 280" xmlns="http://www.w3.org/2000/svg">
+        <!-- Left: Exam Paper Upload & Grade Report -->
+        <rect x="14" y="14" width="454" height="252" rx="14" fill="#FFFFFF" stroke="#7C3AED" stroke-width="2"/>
+        <rect x="14" y="14" width="454" height="36" rx="14" fill="#7C3AED"/>
+        <text x="241" y="37" fill="#fff" font-size="13" font-weight="800" text-anchor="middle">WF-04: [📄 시험지·족보] 탭 — 업로드 → 검수 → 예상 성적</text>
+
+        <rect x="30" y="64" width="204" height="68" rx="10" fill="#F5F3FF" stroke="#C4B5FD"/>
+        <text x="132" y="86" fill="#5B21B6" font-size="12" font-weight="800" text-anchor="middle">📸 내 시험지 통째 올리기</text>
+        <text x="132" y="105" fill="#475569" font-size="11" text-anchor="middle">다중 사진 → AI 문항 분할</text>
+        <text x="132" y="121" fill="#475569" font-size="11" text-anchor="middle">→ 시험지 Google Docs 생성</text>
+
+        <rect x="248" y="64" width="204" height="68" rx="10" fill="#ECFDF5" stroke="#6EE7B7"/>
+        <text x="350" y="86" fill="#065F46" font-size="12" font-weight="800" text-anchor="middle">🛡️ 관리자 검수 & 승격</text>
+        <text x="350" y="105" fill="#047857" font-size="11" text-anchor="middle">관리자 [은행·시험지] 탭</text>
+        <text x="350" y="121" fill="#047857" font-size="11" text-anchor="middle">→ 족보/쌍둥이 DB 통합!</text>
+
+        <rect x="30" y="148" width="422" height="102" rx="12" fill="#1E1B4B"/>
+        <text x="46" y="172" fill="#C7D2FE" font-size="12" font-weight="700">📈 [백석고 1학년] 중간고사 족보 풀이 → 예상 성적 리포트</text>
+        <rect x="46" y="184" width="122" height="52" rx="8" fill="#312E81"/>
+        <text x="107" y="208" fill="#fff" font-size="17" font-weight="900" text-anchor="middle">92점</text>
+        <text x="107" y="226" fill="#A5B4FC" font-size="10.5" text-anchor="middle">환산 예상 점수</text>
+        <rect x="180" y="184" width="122" height="52" rx="8" fill="#312E81"/>
+        <text x="241" y="208" fill="#6EE7B7" font-size="17" font-weight="900" text-anchor="middle">2등급</text>
+        <text x="241" y="226" fill="#A5B4FC" font-size="10.5" text-anchor="middle">예상 내신 등급</text>
+        <rect x="314" y="184" width="122" height="52" rx="8" fill="#312E81"/>
+        <text x="375" y="208" fill="#FDE047" font-size="15" font-weight="900" text-anchor="middle">상위 11%</text>
+        <text x="375" y="226" fill="#A5B4FC" font-size="10.5" text-anchor="middle">시험지 오답률 기준</text>
+
+        <circle cx="226" cy="66" r="13" fill="#DC2626"/><text x="226" y="71" fill="#fff" font-size="13" font-weight="900" text-anchor="middle">1</text>
+        <circle cx="444" cy="66" r="13" fill="#DC2626"/><text x="444" y="71" fill="#fff" font-size="13" font-weight="900" text-anchor="middle">2</text>
+
+        <!-- Right: High-Density Summary & Personalized Prep -->
+        <rect x="492" y="14" width="454" height="252" rx="14" fill="#FFFFFF" stroke="#059669" stroke-width="2"/>
+        <rect x="492" y="14" width="454" height="36" rx="14" fill="#059669"/>
+        <text x="719" y="37" fill="#fff" font-size="13" font-weight="800" text-anchor="middle">WF-05: [🎯 요약·대비] 탭 — 3중 요약 & 맞춤 출제</text>
+
+        <rect x="508" y="64" width="422" height="92" rx="10" fill="#F8FAFC" stroke="#CBD5E1"/>
+        <text x="522" y="84" fill="#0F172A" font-size="11.5" font-weight="800">📖 학년·과목·단원 선택 → 📌 핵심 요약 + 🔍 심화 요약(3중 근거)</text>
+        <rect x="522" y="94" width="126" height="48" rx="7" fill="#EEF2FF" stroke="#6366F1"/><text x="585" y="114" fill="#312E81" font-size="11" font-weight="800" text-anchor="middle">① 학교 수업 핵심</text><text x="585" y="131" fill="#475569" font-size="10" text-anchor="middle">프린트·강조 개념</text>
+        <rect x="656" y="94" width="126" height="48" rx="7" fill="#E0F2FE" stroke="#0EA5E9"/><text x="719" y="114" fill="#0369A1" font-size="11" font-weight="800" text-anchor="middle">② 5년 수능 빈출</text><text x="719" y="131" fill="#475569" font-size="10" text-anchor="middle">2022~2026 평가원</text>
+        <rect x="790" y="94" width="126" height="48" rx="7" fill="#FEF3C7" stroke="#D97706"/><text x="853" y="114" fill="#92400E" font-size="11" font-weight="800" text-anchor="middle">③ 5년 학교 내신</text><text x="853" y="131" fill="#475569" font-size="10" text-anchor="middle">기출 함정 OX 포함</text>
+
+        <rect x="508" y="170" width="422" height="80" rx="10" fill="#ECFDF5" stroke="#34D399"/>
+        <text x="522" y="192" fill="#065F46" font-size="12" font-weight="800">🎯 맞춤형 시험대비 (5·10·15·20·25·30문항 선택 + 타이머)</text>
+        <rect x="522" y="204" width="150" height="32" rx="7" fill="#FEE2E2"/><text x="597" y="224" fill="#B91C1C" font-size="11" font-weight="800" text-anchor="middle">🔴 내 취약유형 60%</text>
+        <rect x="680" y="204" width="122" height="32" rx="7" fill="#F3E8FF"/><text x="741" y="224" fill="#6B21A8" font-size="11" font-weight="800" text-anchor="middle">👥 유사학생 40%</text>
+        <rect x="810" y="204" width="108" height="32" rx="7" fill="#E0F2FE"/><text x="864" y="224" fill="#0369A1" font-size="11" font-weight="800" text-anchor="middle">📘 문제집 변형</text>
+
+        <circle cx="922" cy="68" r="13" fill="#DC2626"/><text x="922" y="73" fill="#fff" font-size="13" font-weight="900" text-anchor="middle">3</text>
+        <circle cx="922" cy="176" r="13" fill="#DC2626"/><text x="922" y="181" fill="#fff" font-size="13" font-weight="900" text-anchor="middle">4</text>
+      </svg>
+    </div>
+    <ul class="pin-legend">
+      <li><span class="pin-num">1</span>학생이 <strong>[📄 시험지·족보 → 📸 내 시험지 올리기]</strong>에서 시험지 사진을 올리고 <strong>[✨ AI 문항 자동 분할]</strong> → 저장합니다.</li>
+      <li><span class="pin-num">2</span>관리자가 <strong>[🧬 은행·시험지 → 📄 업로드 시험지 검수]</strong>에서 승인하면 족보·쌍둥이에 통합되며, 학생이 풀면 <strong>예상 점수·내신 등급</strong>이 자동 계산됩니다.</li>
+      <li><span class="pin-num">3</span><strong>[🎯 요약·대비 → 📖 고밀도 단원 요약]</strong>에서 3중 근거 요약과 함정 OX를 학습합니다. 관리자는 Google Docs를 열어 워드처럼 직접 내용을 보완할 수 있습니다.</li>
+      <li><span class="pin-num">4</span><strong>[🎯 맞춤 시험대비]</strong>에서 외부 시중 문제집(자이스토리·쎈·수능특강 등) 유형을 선택하면 저작권 안전 AI 변형 문항과 함께 취약유형 집중 세트가 출제됩니다.</li>
+    </ul>
+    <div class="callout green" style="margin-top:16px;">
+      <strong>📚 v09 신규: 학교별 교과서 출판사 매칭 &amp; 출판사별 오답·시험유형 비교 방법</strong><br/>
+      1. 학생 앱 <strong>[🏫 학교·출판사]</strong> 탭에서 <code>[🔄 교육과정 자동 조회]</code> 또는 학교 홈페이지 교과서 공시 URL/텍스트를 붙여넣어 <code>[✨ AI 출판사 추출]</code>을 누르면 과목별 출판사가 자동 매칭됩니다.<br/>
+      2. 저장된 출판사는 <code>ejson93@gmail.com</code>의 <code>07_학교별_교육과정_출판사DB</code>에 공유되어 같은 학교 학생들에게 자동 적용되며, <strong>[📄 시험지·비교 → 📊 출판사비교]</strong>에서 출판사별 오답률·서술형 비중·고난도 비중을 한눈에 비교할 수 있습니다!
+    </div>
+  </section>
+
+  <!-- WF-05 / WF-06: Antigravity & Cloud Migration -->
+  <section id="wf05" class="wf-sec">
+    <span class="wf-tag admin">WF-06 · 운영 자동화 & 안티그래비티(Antigravity) 연계 가이드</span>
+    <h2>5. 운영 자동화 트리거 설정 및 추후 클라우드 서버 전환 방법</h2>
+    <p class="lead">
+      유료 회원이 100명 이상으로 성장하거나 동시 접속자가 30명을 넘어가면, 별도 재개발 없이 <strong>안티그래비티(Antigravity)</strong>에게 프로젝트의 스펙 파일을 주고 <code>CloudRestApiAdapter</code>만 연결하면 즉시 클라우드 서버로 전환됩니다.
+    </p>
+
+    <table>
+      <thead>
+        <tr>
+          <th style="width:20%;">구분</th>
+          <th style="width:40%;">현재 무서버 운영 (Google Docs · 비용 0원)</th>
+          <th style="width:40%;">추후 클라우드 서버 전환 시 (자동 교체)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>데이터 저장소</strong></td>
+          <td>관리자 Google Drive 마스터 폴더 + Google Docs 자동 생성</td>
+          <td>관리자 앱 <code>[Docs·서버]</code>에서 <strong>Cloud DB 마이그레이션 번들</strong> 다운로드 → PostgreSQL/Firestore 일괄 임포트</td>
+        </tr>
+        <tr>
+          <td><strong>클라이언트 코드 수정</strong></td>
+          <td><code>adapterMode = "google_docs_apps_script"</code></td>
+          <td>UI 코드 <strong>0줄 수정</strong>! <code>adapterMode = "cloud_rest_api"</code> + API 도메인만 입력</td>
+        </tr>
+        <tr>
+          <td><strong>정답률·상위 % 집계</strong></td>
+          <td>Apps Script <code>LockService</code>로 문항별 응시/정답 합산</td>
+          <td>Redis 실시간 카운터 + DB 통계 뷰 (동시 수천 명 무지연)</td>
+        </tr>
+        <tr>
+          <td><strong>유료화·알림</strong></td>
+          <td>무통장 입금 신청 → 관리자 수동 확인 + Apps Script 무료 이메일(D-7/D-1)</td>
+          <td>토스페이먼츠 등 PG 웹훅 자동 입금확인 + 카카오 알림톡</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="callout green">
+      <strong>🤖 안티그래비티(Antigravity)로 추후 기능을 추가하거나 서버를 구축할 때 이렇게 요청하세요!</strong><br/>
+      1. <code>antigravity_specs/ANTIGRAVITY_WORKFLOW_SPEC.md</code>와 <code>storage_adapter_contract.json</code>을 함께 첨부합니다.<br/>
+      2. 프롬프트 예시: <em>"첨부한 storage_adapter_contract.json 규격에 맞춰 FastAPI + PostgreSQL + Redis 클라우드 백엔드를 구현하고, 기존 shared/storage_adapter.js의 CloudRestApiAdapter와 100% 호환되도록 만들어줘."</em>
+    </div>
+
+    <div class="callout info">
+      <strong>⏰ Apps Script 운영 자동화 트리거 등록법 (최초 1회, 1분 소요)</strong><br/>
+      <code>script.google.com</code> 좌측 시계 아이콘(<strong>트리거</strong>) → <strong>[+ 트리거 추가]</strong>에서 아래 2개 함수를 등록해 두면 자동 운영됩니다:<br/>
+      • <code>weeklyAutoBackup</code> → 시간 기반 → 주 단위 타이머 (매주 일요일 새벽 3시 자동 Drive 백업)<br/>
+      • <code>sendTrialExpiryReminders</code> → 시간 기반 → 일 단위 타이머 (매일 오전 9시 체험 만료 D-7/D-1 이메일 자동 발송)
+    </div>
+  </section>
+
+</main>
+</body>
+</html>

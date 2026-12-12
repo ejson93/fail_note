@@ -1,0 +1,17 @@
+{
+  "name": "스마트 오답노트 AI (파일럿)",
+  "short_name": "스마트오답AI",
+  "description": "과목·난이도별 오답·쌍둥이 문제은행, 시험지 DB 족보, 고밀도 시험대비 요약 및 맞춤형 출제 AI",
+  "start_url": "./smart_fail_note_user_pilot.html",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#4f46e5",
+  "lang": "ko",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'><rect width='192' height='192' rx='42' fill='%234f46e5'/><text x='96' y='120' font-size='88' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='800'>AI</text></svg>",
+      "sizes": "192x192",
+      "type": "image/svg+xml"
+    }
+  ]
+}

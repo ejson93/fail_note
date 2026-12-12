@@ -1,0 +1,142 @@
+{
+  "contractVersion": "09.0.0-pilot",
+  "projectName": "Smart Fail Note AI",
+  "ownerGoogleAccount": "ejson93@gmail.com",
+  "curriculumDataSources": [
+    "NEIS Open API (open.neis.go.kr: schoolInfo, elsTimetable, misTimetable, hisTimetable)",
+    "Schoolinfo & School Homepage Textbook Notice (AI parser via Code.gs)",
+    "Master Cache (07_학교별_교육과정_출판사DB Google Docs + school_curriculum_db.json)",
+    "MOE 2022 Revised Curriculum Official Catalog (shared/curriculum_engine.js)"
+  ],
+  "description": "운영자(ejson93@gmail.com) Google Docs 무서버 ↔ Cloud Server(REST API) 1:1 무중단 교체 및 약관동의·기여 게이트 표준 계약서",
+  "adapters": {
+    "current": {
+      "mode": "google_docs_apps_script",
+      "backendFile": "server/Code.gs",
+      "storage": "Google Drive + Google Docs + JSON Index"
+    },
+    "futureCloud": {
+      "mode": "cloud_rest_api",
+      "recommendedStack": "FastAPI/Node.js + PostgreSQL + Redis + GCS/S3 + TossPayments PG",
+      "basePath": "/api/v1"
+    }
+  },
+  "entitlementPolicy": {
+    "requiresServerApproval": true,
+    "requiresDriveConsentForServerUpload": true,
+    "ownerDriveAccount": "ejson93@gmail.com",
+    "trialDays": 30,
+    "questionCountOptions": [5, 10, 15, 20, 25, 30],
+    "localOnlyWithoutDriveFeatures": [
+      "own_wrong_note_create_empty_initial",
+      "own_wrong_note_list",
+      "own_wrong_note_twin_questions"
+    ],
+    "contributionRequiredFeatures": {
+      "requirements": ["driveStorageConsent=true", "contributedNotesCount>=1", "contributedExamsCount>=1"],
+      "features": [
+        "other_student_wrong_notes_and_twins",
+        "school_jokbo_and_grade_prediction",
+        "exam_problem_prediction"
+      ]
+    },
+    "premiumTierFeatures": [
+      "core_and_deep_3source_unit_summary",
+      "school_jokbo_and_grade_prediction",
+      "personalized_exam_prep_60_40",
+      "exam_problem_prediction"
+    ]
+  },
+  "endpoints": [
+    {
+      "adapterMethod": "checkMemberStatus(memberId)",
+      "appsScript": "GET ?action=getStatus&memberId={id}",
+      "cloudRest": "GET /api/v1/getStatus?memberId={id}",
+      "responseSchema": {
+        "ok": "boolean",
+        "status": "pending|active|suspended|deleted|not_found",
+        "entitlement": { "tier": "trial|free|paid", "daysLeft": "number", "canUsePremium": "boolean" },
+        "serverTime": "ISO8601"
+      }
+    },
+    {
+      "adapterMethod": "requestAccess(member)",
+      "appsScript": "POST { action: 'requestAccess', member }",
+      "cloudRest": "POST /api/v1/requestAccess",
+      "requestSchema": {
+        "member": {
+          "memberId": "string", "name": "string", "email": "string", "passwordHash": "string",
+          "sido": "string", "sigungu": "string", "level": "elem|mid|high|alt",
+          "schoolName": "string", "grade": "string", "consentAgreedAt": "ISO8601"
+        }
+      }
+    },
+    {
+      "adapterMethod": "requestPaidPlan(payment)",
+      "appsScript": "POST { action: 'requestPaidPlan', payment }",
+      "cloudRest": "POST /api/v1/requestPaidPlan",
+      "requestSchema": {
+        "payment": { "memberId": "string", "depositorName": "string", "planMonths": "1|3|6", "amount": "number", "phone": "string" }
+      }
+    },
+    {
+      "adapterMethod": "confirmDeposit(paymentId, months)",
+      "appsScript": "POST { action: 'confirmDeposit', paymentId, months }",
+      "cloudRest": "POST /api/v1/confirmDeposit",
+      "responseSchema": { "ok": "boolean", "member": { "planTier": "paid", "paidUntil": "ISO8601" } }
+    },
+    {
+      "adapterMethod": "saveMemberNote(memberId, note)",
+      "appsScript": "POST { action: 'saveMemberNote', memberId, note }",
+      "cloudRest": "POST /api/v1/saveMemberNote",
+      "sideEffects": [
+        "Upload base64 image to Drive/GCS and replace with URL",
+        "Append formatted wrong note to member Google Docs / DB",
+        "Upsert into subject+difficulty central question_bank"
+      ]
+    },
+    {
+      "adapterMethod": "fetchQuestionBank({ subject, difficulty })",
+      "appsScript": "GET ?action=getQuestionBank&subject={s}&difficulty={d}",
+      "cloudRest": "GET /api/v1/getQuestionBank",
+      "responseItemSchema": {
+        "id": "string", "subject": "string", "difficulty": "하|중|상|최상",
+        "attempts": "number", "correctCount": "number", "correctRate": "number", "topPercentIfCorrect": "number"
+      }
+    },
+    {
+      "adapterMethod": "submitQuestionAttempts(attempts)",
+      "appsScript": "POST { action: 'submitQuestionAttempts', attempts }",
+      "cloudRest": "POST /api/v1/submitQuestionAttempts",
+      "cloudUpgradeNote": "Use Redis HINCRBY for lock-free high-concurrency stats aggregation"
+    },
+    {
+      "adapterMethod": "saveExamPaper(examPaper)",
+      "appsScript": "POST { action: 'saveExamPaper', examPaper }",
+      "cloudRest": "POST /api/v1/saveExamPaper",
+      "sideEffects": ["Store raw images", "Create Google Docs / exam_papers record"]
+    },
+    {
+      "adapterMethod": "verifyExamPaper(examId)",
+      "appsScript": "POST { action: 'verifyExamPaper', examId }",
+      "cloudRest": "POST /api/v1/verifyExamPaper",
+      "sideEffects": ["Mark exam verified", "Promote split questions into central question_bank"]
+    },
+    {
+      "adapterMethod": "saveUnitSummary(summary)",
+      "appsScript": "POST { action: 'saveUnitSummary', summary }",
+      "cloudRest": "POST /api/v1/saveUnitSummary",
+      "schema": {
+        "schoolName": "string", "grade": "string", "subject": "string", "unit": "string",
+        "schoolFocus": "string", "suneung5yr": "string", "school5yr": "string",
+        "essayKeywords": "string", "oxTraps": "Array<{q,a,why}>"
+      }
+    },
+    {
+      "adapterMethod": "callGeminiAI({ memberId, prompt, parts, jsonMode })",
+      "appsScript": "POST { action: 'aiProxy', ... }",
+      "cloudRest": "POST /api/v1/aiProxy",
+      "securityNote": "API key stored strictly server-side with per-member daily quota"
+    }
+  ]
+}
