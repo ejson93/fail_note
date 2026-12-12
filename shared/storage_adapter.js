@@ -407,14 +407,51 @@
       return { ok: true, localOnly: true };
     }
 
-    async pullRemoteRegistry() {
+    _memberTimestampMs(m) {
+      if (!m) return 0;
+      const t = Date.parse(m.updatedAt || m.createdAtIso || m.approvedAt || m.joinedAt || "");
+      return Number.isFinite(t) ? t : 0;
+    }
+
+    _mergeMemberRecord(localM, remoteM) {
+      if (!localM) return Object.assign({}, remoteM);
+      if (!remoteM) return Object.assign({}, localM);
+      const localTs = this._memberTimestampMs(localM);
+      const remoteTs = this._memberTimestampMs(remoteM);
+      // 로컬에서 방금 승인/변경한 상태가 이전 폴링 응답("pending")으로 되돌아가는 레이스 방지
+      if (localTs > remoteTs) return Object.assign({}, remoteM, localM);
+      if (localM.status !== "pending" && remoteM.status === "pending" && localTs >= remoteTs) {
+        return Object.assign({}, remoteM, localM);
+      }
+      return Object.assign({}, localM, remoteM);
+    }
+
+    upsertLocalRegistryMember(member, isDeleted = false) {
+      if (!member || !member.memberId) return;
+      const localReg = this.getLocalRegistry();
+      localReg.members = localReg.members || [];
+      localReg.deletedIds = localReg.deletedIds || [];
+      if (isDeleted) {
+        localReg.members = localReg.members.filter(m => m.memberId !== member.memberId);
+        if (!localReg.deletedIds.includes(member.memberId)) localReg.deletedIds.push(member.memberId);
+      } else {
+        localReg.deletedIds = localReg.deletedIds.filter(id => id !== member.memberId);
+        const idx = localReg.members.findIndex(m => m.memberId === member.memberId);
+        if (idx >= 0) localReg.members[idx] = Object.assign({}, localReg.members[idx], member);
+        else localReg.members.unshift(member);
+      }
+      writeLocal(KEYS.REGISTRY, localReg);
+    }
+
+    async pullRemoteRegistry(guardFn) {
       const data = await this._remoteGet("getRegistry");
       if (!data || data.authWall) return data;
+      if (typeof guardFn === "function" && guardFn() === false) return { ok: true, skippedStale: true };
       if (Array.isArray(data.members)) {
         const localReg = this.getLocalRegistry();
         data.members.forEach(rm => {
           const idx = localReg.members.findIndex(m => m.memberId === rm.memberId);
-          if (idx >= 0) localReg.members[idx] = Object.assign({}, localReg.members[idx], rm);
+          if (idx >= 0) localReg.members[idx] = this._mergeMemberRecord(localReg.members[idx], rm);
           else if (!(localReg.deletedIds || []).includes(rm.memberId)) localReg.members.unshift(rm);
         });
         if (data.docsLinks) localReg.docsLinks = data.docsLinks;
@@ -445,9 +482,11 @@
         status: invited ? "active" : "pending",
         joinedAt: nowIso.slice(0, 10),
         createdAtIso: nowIso,
+        updatedAt: nowIso,
         planTier: invited ? "trial" : "pending",
         trialStartAt: invited ? nowIso : "",
-        trialEndAt: invited ? trialEnd : ""
+        trialEndAt: invited ? trialEnd : "",
+        paidUntil: ""
       });
       reg.members = (reg.members || []).filter(m => m.memberId !== fullMember.memberId);
       reg.members.unshift(fullMember);
@@ -457,18 +496,36 @@
       let remote = null;
       if (fullMember.driveStorageConsent) {
         remote = await this._remotePost("requestAccess", { member: fullMember });
+        if (remote && remote.ok && remote.member) this.upsertLocalRegistryMember(remote.member, false);
       }
       return { localMember: fullMember, remote };
     }
 
     async checkMemberStatus(memberId) {
-      const remote = await this._remoteGet("getStatus", { memberId });
-      if (remote && remote.ok) return remote;
+      const hasRemote = Boolean(
+        (this.mode === "cloud_rest_api" && this.apiBaseUrl) ||
+        (this.serverUrl && this.serverUrl.startsWith("https://"))
+      );
+      if (hasRemote) {
+        const remote = await this._remoteGet("getStatus", { memberId });
+        if (remote && remote.ok) {
+          if (remote.status === "deleted") this.upsertLocalRegistryMember({ memberId }, true);
+          else if (remote.member) this.upsertLocalRegistryMember(remote.member, false);
+          return Object.assign({ source: "remote" }, remote);
+        }
+        // 원격 서버가 설정되어 있을 때 일시적 네트워크 오류로 로컬의 낡은 pending 상태로 되돌아가면 안 됨!
+        return {
+          ok: false,
+          offline: true,
+          authWall: Boolean(remote && remote.authWall),
+          source: "remote_error"
+        };
+      }
       const reg = this.getLocalRegistry();
-      if ((reg.deletedIds || []).includes(memberId)) return { ok: true, status: "deleted" };
+      if ((reg.deletedIds || []).includes(memberId)) return { ok: true, status: "deleted", source: "local" };
       const found = (reg.members || []).find(m => m.memberId === memberId);
-      if (!found) return { ok: true, status: "not_found" };
-      return { ok: true, status: found.status, member: found, entitlement: computeEntitlement(found) };
+      if (!found) return { ok: true, status: "not_found", source: "local" };
+      return { ok: true, status: found.status, member: found, entitlement: computeEntitlement(found), source: "local" };
     }
 
     getLocalPayments() { return readLocal(KEYS.PAYMENTS, []); }
@@ -499,6 +556,7 @@
         m.planTier = "paid";
         m.status = "active";
         m.paidUntil = new Date(baseMs + Number(months || item.planMonths || 1) * 30 * 86400000).toISOString();
+        m.updatedAt = nowIso;
         writeLocal(KEYS.REGISTRY, reg);
         this._broadcast("REGISTRY_UPDATED", reg);
       }
