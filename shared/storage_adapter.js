@@ -15,6 +15,9 @@
   "use strict";
 
   const OWNER_GOOGLE_ACCOUNT = "ejson93@gmail.com";
+  // [여기에 Google Apps Script 웹앱 배포 URL(/exec)을 입력합니다]
+  // GitHub Pages 배포 시 학생·관리자 앱이 이 주소로 자동 연결됩니다.
+  const DEFAULT_APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbytZJlXIeiZniKauoOXweeNy2ZT06iTLPE_0wSrBkVWRCWIZUWHLmXDS8wfL8RRLyMI/exec";
 
   const KEYS = {
     REGISTRY: "smart_fail_pilot_registry_v09",
@@ -308,7 +311,7 @@
   class UnifiedStorageAdapter {
     constructor(config) {
       this.mode = (config && config.mode) || "google_docs_apps_script";
-      this.serverUrl = (config && config.serverUrl) || "";
+      this.serverUrl = (config && config.serverUrl) || DEFAULT_APPS_SCRIPT_URL;
       this.apiBaseUrl = (config && config.apiBaseUrl) || "";
       this.authToken = (config && config.authToken) || "";
       this.channel = null;
@@ -385,7 +388,7 @@
           ownerGoogleAccount: OWNER_GOOGLE_ACCOUNT,
           masterFolderName: "SmartNote_Master_DB",
           adapterMode: "google_docs_apps_script",
-          syncServerUrl: "",
+          syncServerUrl: DEFAULT_APPS_SCRIPT_URL,
           cloudApiBaseUrl: "",
           bankAccountInfo: "카카오뱅크 3333-00-0000000 (예금주: 스마트오답노트)",
           monthlyFee: 9900
@@ -755,6 +758,7 @@
 
   global.SmartNoteCore = {
     OWNER_GOOGLE_ACCOUNT,
+    DEFAULT_APPS_SCRIPT_URL,
     KEYS,
     UnifiedStorageAdapter,
     enrichQuestionStats,
